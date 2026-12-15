@@ -6,7 +6,7 @@ Statuts : `à faire` / `en cours` / `analysée` / `bloquée`
 | --- | --- | --- | --- |
 | https://vm.tiktok.com/ZN8X4gHfr/ | 00:00.20-00:07.08 | analysée | vfx/rayon-laser-double-solaire |
 | https://vm.tiktok.com/ZN8X4gHfr/ | 00:07.16-00:14.76 | analysée | vfx/cataclysme-abyssal |
-| https://vm.tiktok.com/ZN8X4gHfr/ | 00:14.84-00:23.12 | à faire | |
+| https://vm.tiktok.com/ZN8X4gHfr/ | 00:14.84-00:23.12 | analysée | vfx/jugement-celeste-dore |
 | https://vm.tiktok.com/ZN8X4gHfr/ | 00:23.20-00:28.36 | à faire | |
 | https://vm.tiktok.com/ZN8X4gHfr/ | 00:28.40-00:34.16 | à faire | |
 | https://vm.tiktok.com/ZN8XVnBgP/ | complet | à faire | |
