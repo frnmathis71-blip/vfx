@@ -1,0 +1,27 @@
+# Fichiers vidéo
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.mkv
+*.MKV
+*.avi
+*.AVI
+*.webm
+*.WEBM
+*.wmv
+*.WMV
+*.flv
+*.FLV
+*.m4v
+*.M4V
+*.mpg
+*.MPG
+*.mpeg
+*.MPEG
+*.mts
+*.m2ts
+*.ogv
+*.3gp
+*.vob
+*.asf
