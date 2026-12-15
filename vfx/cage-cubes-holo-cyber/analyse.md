@@ -9,7 +9,9 @@
 - **Résolution utile (fenêtre VFX)** : `1080 × 607 px` (`W = 1080 px`, `H = 607 px`) `[mesuré]`.
 - **Cadence d'origine** : `60 images/s` `[mesuré]`.
 - **Cadence d'extraction** : `20 images/s` (`50 ms/frame`, supérieure au minimum de `15 images/s`) `[mesuré]`.
-- **Repère d'échelle** : personnage/statue au premier plan bas-gauche (`H_perso = 182 px` = `30,0 % H` `[mesuré]`) ; dimensions exprimées en `% W` et `% H` de la fenêtre VFX.
+- **Repère d'échelle (personnage = `180 cm`)** :
+  - Même scène/caméra que `frappe-orbitale-cyber` (personnage au premier plan `H_perso = 182 px` = `30,0 % H` `[mesuré]` ; plan cible calibré à `1 px ≈ 1,30 cm` `[supposé]`).
+  - **Cotes clés converties en `cm`** `[supposé/estimé]` : triangle des 3 drones-cubes envergure `610 cm` ; chaque cube-drone `55 cm` de côté ; hélices 3 pales Ø `130 cm` ; lasers rouges largeur `10 cm` ; dôme d'implosion Ø `830 cm` × hauteur `530 cm` ; cage cubique filaire 3D `340 × 340 × 240 cm` (avec fuites cyan au sol `565 cm`) ; mini-cubes en suspension `10–28 cm`.
 - **Images de référence** (`reference/`) : `0200ms.png`, `0800ms.png`, `1200ms.png`, `1400ms.png`, `1600ms.png`, `1800ms.png`, `2000ms.png`, `2200ms.png`.
 
 ---
@@ -84,16 +86,50 @@ Compétence de contrôle / emprisonnement sci-fi en trois temps : trois drones-c
 
 ---
 
-## 7. Recette (Unreal Engine — Niagara, Materials)
+## 7. Recette (Unreal Engine 5.8 — Niagara, un émetteur par couche)
 
-1. **Drones-cubes, pales & tri-laser (`0,60–1,75 s`)** : `3` `Mesh Renderers` de cubes filaires placés en triangle autour de la cible, chacun équipé d'un sprite 3-pales en rotation rapide (`Rotation Rate = 450°/s`) et d'un `Niagara Beam` rouge `#C32636` visant le centre (`1,15–1,55 s`).
-2. **Dôme d'implosion & Flou radial (`1,80–2,05 s`)** : mesh hémisphère Fresnel `#0189EE` + burst central `#FCFFFF` + `PostProcess Radial Blur` sur `0,10 s` + `CameraShake`.
-3. **Cage cubique holographique (`2,00–2,45 s`)** : mesh cube `SM_HoloCage` (`Translucent`, `Two-Sided = true`) avec masque d'arêtes UV (`BoxMask` / texture cadre), `BaseColor/Emissive` `#0071D4` (`opacité 0,15`) et texture de pistes PCB blanches en `Panner` + clignotement masqué ; + `5` decals/sprites de fuites cyan au sol.
-4. **Nuée de mini-cubes (`1,85–2,40 s`)** : émetteur Niagara `Spawn Burst (70)`, `Mesh Renderer` (cube filaire léger) ou sprite carré creux, vitesse radiale `450`, `Drag = 5,5` pour les suspendre dans l'air autour de la cage avant diminution d'échelle à `0`.
+Système unique `NS_CageCubesHoloCyber` (`Duration = 2,45 s`, échelle `H_perso = 180 cm`, cage centrale `340 × 340 × 240 cm` `[supposé]`). Émetteurs classés par ordre d'importance :
+
+1. **`NE_04_CageCubique3D` (Couche 4 — Prison cubique holographique à circuits PCB, `2,00–2,45 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 2,00 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,45 s`), `Scale Mesh Size` (`340 × 340 × 240 cm` `[supposé]`), `Dynamic Material Parameters` (`CircuitScroll`, `CageAlpha`).
+   - **Renderer** : `Mesh Renderer` (`SM_HoloCageCube`, `Two-Sided = true`).
+   - **Matériau** : `M_HoloCagePCB` (`Translucent`/`Additive`, arêtes nettes via `BoxMask` `#0071D4 / #FFFFFF`, faces teintées `#0071D4` opacité `0,15` + texture de pistes orthogonales PCB blanches `#FFFFFF` en `Panner` clignotant).
+   - **Courbes** : `ScaleZ(t)` : `2,00–2,38 s → 1,0`, `2,45 s → 0,05` (`ease-in` écrasement au sol) ; `CageAlpha(t)` `1,0 → 0,0` (`2,35–2,45 s`).
+
+2. **`NE_02_DronesCubesTriLaser` (Couche 2 — 3 cubes-drones, hélices plasma & tri-laser rouge, `0,60–1,75 s`)**
+   - **Spawn** : `Spawn Burst = 3` (cubes + hélices placés en triangle rayon `305 cm`, `Z = 220 cm` `[supposé]`) à `t = 0,60 s` ; `Spawn Burst = 3` (lasers rouges) à `t = 1,15 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 1,15 s` cubes ; `0,40 s` lasers), `Scale Mesh/Sprite Size` (cube `55 cm` ; hélice Ø `130 cm` `[supposé]`), `Sprite Rotation Rate = 450°/s` sur les 3 hélices, `Beam Emitter Setup` reliant chaque cube au point `(0,0,10 cm)`.
+   - **Renderer** : `Mesh Renderer` (`SM_WireframeCube`) + `Sprite Renderer` (`Facing Camera` hélice 3 pales) + `Ribbon Renderer` (tri-laser `Width = 10 cm`).
+   - **Matériau** : `M_WireCube` (`Additive`, `#FFFFFF / #2170D0`), `M_TriBlade` (`Additive`, `#2170D0 / #8C50B7`), `M_RedTriLaser` (`Additive`, `#FFFFFF / #C32636` HDR `×8`).
+   - **Courbes** : `CubeZ(t)` montée `20 → 220 cm` (`0,60–0,85 s`, `ease-out`) ; `OverloadScale(t)` gonflement sphère plasma `1,0 → 2,2` (`1,55–1,75 s`).
+
+3. **`NE_03_DomeImplosion` (Couche 3 — Bulle d'implosion bleue & burst central, `1,80–2,05 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` (dôme + flash central) à `t = 1,80 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,25 s`), `Scale Mesh Size` (Ø `830 cm`, hauteur `530 cm` `[supposé]`), `Scale Color`.
+   - **Renderer** : `Mesh Renderer` (`SM_Hemisphere`) + `Sprite Renderer` (burst central) + `PostProcess Radial Blur` (`0,10 s`) + `CameraShake` sec.
+   - **Matériau** : `M_BlueImplosionDome` (`Translucent`/`Additive`, `Fresnel` `#0189EE`), `M_CoreFlash` (`Additive`, `#FCFFFF` HDR `×10`).
+   - **Courbes** : `DomeAlpha(t)` `1,0` (`1,80 s`) → `0,0` (`2,05 s`, `ease-out`).
+
+4. **`NE_05_NueeMiniCubes` (Couche 5 — Essaim de 70 mini-cubes filaires en suspension, `1,85–2,40 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 70` à `t = 1,85 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,55 s`, taille `10–28 cm` `[supposé]`), `Shape Location` (Box `260 × 260 × 200 cm`), `Add Velocity from Point` (`550 cm/s`), `Drag = 5,5` (suspension quasi immobile autour de la cage), `Update Mesh Orientation` (`Rotation Rate = 90°/s`), `Scale Mesh Size`.
+   - **Renderer** : `Mesh Renderer` (`SM_WireframeCube_LowPoly`) ou `Sprite Renderer` (carré creux).
+   - **Matériau** : `M_MiniCube` (`Additive`, `#FFFFFF` + frange `#0189EE` / légère teinte rosée).
+   - **Courbes** : `Size(Age)` `0,5 → 1,0` (`0,0–0,15`) → `1,0` (`0,75`) → `0,0` (`1,0`, `ease-in`).
+
+5. **`NE_01_PadsEtFuitesSol` (Couche 1 — Pads hexagonaux & fuites cyan au sol, `0,20–2,45 s`)**
+   - **Spawn** : `Spawn Burst = 2` (pads hexagonaux latéraux à `0,20 s`, `Lifetime = 1,55 s`) + `Spawn Burst = 5` (fuites cyan rayonnantes sous la cage à `2,00 s`, `Lifetime = 0,45 s`, envergure `565 cm` `[supposé]`).
+   - **Modules** : `Scale Sprite Size`, `Scale Color`, `Dynamic Material Parameters` (`PanRadial`).
+   - **Renderer** : `Sprite Renderer` (`Custom Facing Z-Up`) + `Light Renderer` (`Radius = 1100 cm`, `#0189EE`).
+   - **Matériau** : `M_HexPad` (`Additive`, `#2170D0 / #FFFFFF`), `M_CyanFloorLeak` (`Additive`, `#0071D4 / #FFFFFF`).
+   - **Courbes** : `LeakAlpha(t)` `0 → 1` (`2,00–2,05 s`) → `0` (`2,45 s`, `ease-out`).
 
 ---
 
 ## 8. Critères de réussite
+
+> **Vérification du rendu** : contrôler uniquement les captures PNG générées dans `rendus/` et les paramètres documentés dans `parametres.md` (ne pas ouvrir les fichiers `.uasset`).
 
 1. **Triangulation rouge lisible (`1400 ms`)** : les 3 cubes en lévitation, leurs hélices bleu-violet en rotation et les 3 lasers rouges convergents vers le centre sont parfaitement distincts.
 2. **Dôme d'implosion + flou radial (`1800 ms`)** : une bulle bleue (`~67 % H`) entoure l'éclat blanc-cyan avec un flou de mouvement bref sur l'avant-plan.

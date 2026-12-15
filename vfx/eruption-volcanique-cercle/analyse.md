@@ -9,7 +9,9 @@
 - **Résolution utile (fenêtre VFX)** : `1080 × 607 px` (`W = 1080 px`, `H = 607 px`) `[mesuré]`.
 - **Cadence d'origine** : `60 images/s` `[mesuré]`.
 - **Cadence d'extraction** : `20 images/s` (`50 ms/frame`, supérieure au minimum de `15 images/s` pour un effet `> 2 s`) `[mesuré]`.
-- **Repère d'échelle** : aucun personnage n'est présent dans la scène (seul un monticule central de roches brisées d'environ `100 px` de haut = `16,5 % H` sert de repère central `[mesuré]`). Toutes les dimensions sont donc exprimées en `% W` et `% H` de la fenêtre VFX.
+- **Repère d'échelle (référence personnage = `180 cm`)** :
+  - Aucun personnage n'est présent dans la scène (monticule central de roches brisées `~100 px` = `16,5 % H` `[mesuré]`). Par calibration sur une AoE circulaire de boss ARPG de diamètre `1000 cm` (`~5,5× H_perso` `[supposé]`), `1 px ≈ 0,93 cm` au centre de l'arène `[estimé]`.
+  - **Cotes clés converties en `cm`** `[supposé/estimé]` : anneau de lave initial Ø `390 cm` ; télégraphe circulaire rouge Ø `1000 cm` ; monticule central hauteur `95–110 cm` ; réseau de fissures lave Ø `945 cm` ; dalles 3D fracturées largeur `55–140 cm` × épaisseur `15–20 cm` ; anneau de feu détonation Ø `845 cm` ; colonne centrale hauteur `400–450 cm` ; `15–25` lances de feu verticales largeur `10–20 cm` × hauteur `140–420 cm`.
 - **Images de référence** (`reference/`) : `0000ms.png`, `1000ms.png`, `1600ms.png`, `2000ms.png`, `2600ms.png`, `3100ms.png`, `3300ms.png`, `3500ms.png`, `3900ms.png`, `4600ms.png`.
 
 ---
@@ -99,27 +101,49 @@ Attaque AoE volcanique de boss au rendu semi-réaliste / AAA : après un impact 
 
 ---
 
-## 7. Recette (Unreal Engine — Niagara, Materials, Chaos/Meshes, Lights)
+## 7. Recette (Unreal Engine 5.8 — Niagara, un émetteur par couche)
 
-1. **Télégraphe circulaire rouge avec remplissage nid d'abeille (`0,40–1,45 s`)**
-   - `Deferred Decal` (ou mesh plan au sol) en `Additive` : texture radiale (bordure nette + léger bruit intérieur) teintée `#D80521` + 2e couche utilisant un masque d'anneau fin dont le rayon passe linéairement de `0,15` à `0,98` (`0,70–1,15 s`) multiplié par une texture `Hexagon Tile`.
+Système unique `NS_EruptionVolcaniqueCercle` (`Duration = 5,20 s`, diamètre AoE `1000 cm`, référence `H_perso = 180 cm` `[supposé]`). Émetteurs classés par ordre d'importance :
 
-2. **Sol fracturé 3D + Lave sous-jacente (`1,50–5,20 s`)**
-   - Préparer un mesh circulaire pré-fracturé en `35` dalles polygonales (via `Unreal Fracture Mode / Geometry Collection` ou `Vertex Animation Texture` / skeletal mesh d'impact) + un monticule rocheux central. Animer le soulèvement (`1,50 s` léger, `3,10 s` marqué) et l'inclinaison des dalles.
-   - Placer juste dessous un plan émissif de fissures de lave (`#FFFFFF` / `#E6B700` / `#FB5D14`, `Emissive ×8 → ×20` de `1,50` à `3,05 s`, puis `×0` à `3,35 s`) masqué radialement pour se répandre du centre vers les bords en `0,20 s`.
+1. **`NE_04_AnneauEtLancesFeu` (Couche 4 — Amorce, flammes de pression, anneau solaire & 22 lances verticales, `0,00–3,60 s`)**
+   - **Spawn** : `Spawn Burst = 1` anneau initial (`0,00 s`, Ø `390 cm`) ; `Spawn Rate = 12/s` flammes centrales (`2,05–3,05 s`) ; `Spawn Burst = 1` anneau détonation + `5` flammes centrales hautes (`3,10 s`) ; `Spawn Burst = 22` lances verticales (`3,20 s`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,35 s` amorce ; `0,20 s` anneau détonation ; `0,35 s` lances), `Shape Location` (Disk rayon `460 cm` pour les 22 lances `[supposé]`), `Add Velocity` (`Z = +1600 cm/s`), `Scale Mesh/Sprite Size` (anneau Ø `845 cm` ; colonne centrale hauteur `450 cm` ; lances largeur `15 cm` × hauteur `140–420 cm` `[supposé]`), `Scale Color`.
+   - **Renderer** : `Mesh Renderer` (`SM_FireRingTorus`) + `Sprite Renderer` (flipbook `8×8` flammes centrales ; `Velocity Aligned` pour les 22 lances).
+   - **Matériau** : `M_SolarFireRing` (`Additive`, `#FFFFFF / #FFCB01 / #F46600`, HDR `×25`), `M_VerticalFireLance` (`Additive`, `#FFFFFF → #FFBF0D → #ED4A09`, HDR `×12`).
+   - **Courbes** : `RingAlpha(t)` pic `1,0` (`3,10 s`) → `0,0` (`3,28 s`, `ease-out`) ; `LanceScaleY(Age)` `0,1 → 1,0` (`0,15`) → `0,2` (`1,0`).
 
-3. **Détonation anneau solaire & forêt de lances de feu (`3,10–3,60 s`)**
-   - `PointLight` centrale orange-or à très forte intensité flashant à `3,10 s` (avec `Inverse Squared Falloff` doux pour illuminer toute l'arène) + `Post-Process Radial Blur` (`3,10–3,40 s`) + `CameraShake` fort.
-   - Mesh anneau au sol (`Additive`, `#FFFFFF` / `#FFCB01` / `#F46600`, HDR `×25`, durée `0,18 s`) + émetteur central de `4–6` flammes flipbook hautes (`70 % H`).
-   - À `3,20 s`, `Spawn Burst` Niagara de `22` sprites `Velocity Aligned` verticaux répartis en disque (`Shape Location = Disk`), très allongés verticalement (`Scale X=0,12, Y=4,0`), couleur `#FFFFFF → #FFBF0D → #ED4A09`, durée `0,35 s`, accompagnés de `25` meshes d'éclats de pierre projetés avec gravité.
+2. **`NE_03_Dalles3D_EtDebris` (Couche 3 — Sol fracturé en 35 dalles 3D & projectiles rocheux, `1,50–5,20 s`)**
+   - **Spawn** : `1` `Geometry Collection` / `Skeletal Mesh` pré-fracturé (`35` dalles polygonales `55–140 cm × 18 cm` + monticule central `100 cm` `[supposé]`) + émetteur Niagara `NE_03_Debris` (`Spawn Burst = 25` éclats rocheux à `3,10 s`).
+   - **Modules** (`NE_03_Debris`) : `Initialize Particle` (`Lifetime = 0,80 s`, taille `15–35 cm`), `Shape Location` (Disk rayon `400 cm`), `Add Velocity in Cone` (`+Z`, `600–1100 cm/s`), `Gravity Force = -980 cm/s²`, `Rotation Rate = 300°/s`.
+   - **Renderer** : `Mesh Renderer` (`SM_RockChunk`, `Opaque` PBR basalte `#504848` / `#040001`).
+   - **Matériau** : `M_BasaltSlab` (`Opaque` PBR, `Roughness = 0,85`, léger émissif chaud en bord inférieur des dalles à `1,50–3,30 s`).
+   - **Courbes** : inclinaison dalles `0° → +12°` (`1,50 s`) → `+32°` (`3,10 s`) → repos `+22°` (`3,60–5,20 s`).
 
-4. **Poussière volumétrique & braises finales (`3,20–5,20 s`)**
-   - Émetteur de `45` sprites flipbook de poussière (`Translucent`, teinte lit/unlit beige-gris réagissant à la `PointLight` orange, `Drag = 3,5`, vie `1,2 s`).
-   - Émetteur continu de `40` micro-braises (`Additive`, `#FE6E80` / `#FFA97F`, `Velocity Z = +60` + `Curl Noise Force` faible, vie `1,5–2,5 s`).
+3. **`NE_02_FissuresMagma` (Couche 2 — Réseau de fissures de lave sous-jacent, `1,50–3,20 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 1,50 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 1,70 s`, taille `945 × 945 cm` à `Z = 1 cm` `[supposé]`), `Dynamic Material Parameters` (`RevealRadius`, `MagmaEmissive`).
+   - **Renderer** : `Decal Renderer` ou `Sprite Renderer` (`Custom Facing Z-Up`).
+   - **Matériau** : `M_LavaCrackNetwork` (`Additive`/`Unlit`, masque Voronoï aligné sur les interstices des dalles, `#FFFFFF / #E6B700 / #FB5D14`).
+   - **Courbes** : `RevealRadius(t)` `0,1 → 1,0` (`1,50–1,70 s`, `ease-out`) ; `MagmaEmissive(t)` `×8` (`1,70 s`) → `×20` (`3,05 s`, `ease-in`) → `×0` (`3,35 s`).
+
+4. **`NE_01_TelegrapheHexagonal` (Couche 1 — Disque rouge & anneau nid d'abeille, `0,40–1,45 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` (disque rouge + anneau hexagonal) à `t = 0,40 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 1,05 s`, taille `1000 × 1000 cm` `[supposé]`), `Dynamic Material Parameters` (`FillProgress`, `TelegraphAlpha`).
+   - **Renderer** : `Decal Renderer` (UE 5.8).
+   - **Matériau** : `M_RedHexTelegraph` (`Additive`, bord net `#D80521`, remplissage `opacité 0,35` + anneau mobile multiplié par `Hexagon Tile`).
+   - **Courbes** : `OuterScale(t)` `0,35 → 1,0` (`0,40–0,70 s`, `ease-out`) ; `FillProgress(t)` `0,15 → 0,98` (`0,70–1,15 s`, `linéaire`) ; `TelegraphAlpha(t)` `1,0 → 0,0` (`1,20–1,45 s`).
+
+5. **`NE_05_PoussiereEtBraises` & `NE_00_LumierePostProcess` (Couche 5 & ambiance, `3,10–5,20 s`)**
+   - **Spawn** : `NE_05_Dust` : `Spawn Burst = 45` (`3,20 s`, `Lifetime = 1,30 s`) ; `NE_05_Embers` : `Spawn Rate = 22/s` (`3,50–5,20 s`, `Lifetime = 2,0 s`) ; `NE_00_Light` : `Spawn Burst = 1` (`Light`, `0,00–4,00 s`).
+   - **Modules** : `Dust` (`Shape Location` Disk `R = 450 cm`, `Add Velocity` radiale `500 cm/s`, `Drag = 3,5`, `Scale Sprite Size = 200 → 480 cm`) ; `Embers` (`Velocity Z = +80 cm/s`, `Curl Noise Force = 40`, taille `4–8 cm`) ; `Light` (`Radius = 2000 cm`, `#FFCB01 / #F46600`).
+   - **Renderer** : `Sprite Renderer` (flipbook poussière `Translucent` + braises `#FE6E80 / #FFA97F` `Additive`) + `Light Renderer` + `PostProcess Radial Blur` (`3,10–3,40 s`) + `CameraShake` à `1,50 s` et `3,10 s`.
+   - **Courbes** : `LightIntensity(t)` pic massif à `3,10 s` (`×10`, luminance `+130,6`), décroissance `ease-out` jusqu'à `3,60 s`.
 
 ---
 
 ## 8. Critères de réussite
+
+> **Vérification du rendu** : contrôler uniquement les captures PNG générées dans `rendus/` et les paramètres documentés dans `parametres.md` (ne pas ouvrir les fichiers `.uasset`).
 
 1. **Télégraphe hexagonal net** : à `1000 ms`, le cercle rouge présente une bordure nette et un anneau interne en nid d'abeille hexagonal bien lisible progressant vers l'extérieur.
 2. **Vraie séparation entre dalles 3D et lave** : à `2600 ms`, on voit distinctement les arêtes et l'épaisseur des dalles de pierre sombres découpant le réseau de lave jaune-orange brillant en dessous, avec les flammes centrales.

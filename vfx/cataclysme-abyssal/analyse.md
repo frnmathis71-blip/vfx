@@ -9,9 +9,10 @@
 - **Résolution source** : `1110 × 576 px` (`H = 576 px`, `W = 1110 px`) `[mesuré]`.
 - **Cadence d'origine** : `25 images/s` (`40 ms/frame`) `[mesuré]`.
 - **Cadence d'extraction** : `25 images/s` (cadence native intégrale ; supérieure au minimum de `15 images/s`) `[mesuré]`.
-- **Repère d'échelle (personnage)** :
-  - Avant dézoom (`-320 ms` à `0 ms`, frame 180) : `H_perso = 70 px`, soit `12,2 % H` `[mesuré]`.
-  - Après dézoom (`3000–6520 ms`, frame 305) : `H_perso ≈ 55 px` (`~9,5 % H`, corps entier visible à gauche du cratère) `[estimé]` (la silhouette lumineuse du haut mesure `29 px` `[mesuré]`, avec jambes/ombre environ `55 px` `[estimé]`).
+- **Repère d'échelle (personnage = `180 cm`)** :
+  - Avant dézoom (`-320 ms` à `0 ms`, frame 180) : `H_perso = 70 px` (`12,2 % H`) `[mesuré]` → `1 px ≈ 2,57 cm` `[estimé]`.
+  - Après dézoom (`3000–6520 ms`, frame 305) : `H_perso ≈ 55 px` (`~9,5 % H`, corps entier visible à gauche du cratère ; partie haute lumineuse mesurée `29 px` `[mesuré]`) `[estimé]` → `1 px ≈ 3,27 cm` `[estimé]`.
+  - **Cotes clés converties en `cm`** `[estimé]` : crâne spectral `650 × 665 cm` ; colonne d'appel largeur `360 cm` ; vortex au sol diamètre `~2700 cm` ; météore sphérique descendant diamètre `900 cm` (chute sur `~1100 cm`) ; dôme abyssal diamètre `2000 cm` × hauteur `1760 cm` ; vortex d'anneaux interne `1080 cm` ; éclairs radiaux longueur `915 cm` ; éclats cristallins `40–90 cm` ; cratère d'obsidienne diamètre au sol `1765 cm` ; galaxie spirale interne `1060 cm`.
 - **Images de référence** (`reference/`) : `0000ms.png`, `0120ms.png`, `0320ms.png`, `1320ms.png`, `2240ms.png`, `2960ms.png`, `3360ms.png`, `3680ms.png`, `4720ms.png`, `6000ms.png`.
 
 ---
@@ -131,33 +132,57 @@ Compétence ultime de zone abyssale en trois temps continus : une explosion de c
 
 ---
 
-## 7. Recette (Unreal Engine — Niagara, Materials, Post-Process, Decals)
+## 7. Recette (Unreal Engine 5.8 — Niagara, un émetteur par couche)
 
-1. **Dôme du vide et anneaux concentriques (`3,24–4,16 s`)**
-   - Créer un mesh hémisphère (`SM_VoidDome`) avec matériau `Translucent` (`Two-Sided = false`, profondeur douce) : `BaseColor/Emissive` noir profond `#191B32` au centre, texture `Starfield` en `WorldAligned/ViewSpace` à faible intensité dedans, et `Fresnel` (Exponent `3,5–4,5`) émissif `#5D7EF4 → #FFFFFF` sur le contour.
-   - Placer `6` meshes d'anneaux empilés (ou un cône inversé avec UV en bandes) en `Additive` tournant à vitesses légèrement décalées (`180–260°/s`) à l'intérieur du dôme.
-   - Ajouter un émetteur `Niagara Ribbon` (`4–6` rayons droits avec bruit haute fréquence) partant du centre vers la coque du dôme + un émetteur `Mesh Renderer` de `30` éclats rocheux (matériau mixte obsidienne sombre et cristal cyan émissif) en orbite autour de la base.
+Système unique `NS_CataclysmeAbyssal` (`Duration = 6,52 s`, échelle `H_perso = 180 cm`, centre au sol `Z = 0 cm`). Émetteurs classés par ordre d'importance :
 
-2. **Cratère d'obsidienne et galaxie spirale (`4,20–6,52 s`)**
-   - Utiliser un `Deferred Decal` (ou plan Niagara `Z-Up`) à double passe : couche fond `Translucent` noir mat `#090A0F` découpée par masque radial rocheux + paramètre d'érosion (`5,80–6,52 s`), et couche supérieure `Additive` utilisant `PolarCoordinates` avec distorsion spirale (`Angle + Radius * Twist`) + bruit nuageux en rotation anti-horaire (`#7197FA` → `#FBFFFF`).
+1. **`NE_07_DomeAbyssal` (Couche 7 — Dôme sombre étoilé, anneaux, éclairs & cristaux, `3,24–4,16 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous` à `t = 3,24 s` : `1` dôme, `6` anneaux empilés, `5` rayons d'éclairs radiaux, `30` éclats cristallins/roches.
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,92 s`), `Scale Mesh Size` (dôme Ø `900 → 2000 cm`, hauteur `1760 cm` `[estimé]` ; anneaux Ø `600–1080 cm`), `Update Mesh Orientation` (`Rotation Rate Z = 180–260°/s` décalé par anneau), `Beam Emitter Setup` (éclairs centre → paroi `915 cm` avec `Jitter Position`), `Shape Location` (Torus rayon `950 cm`) + `Vortex Force` faible sur les cristaux (`40–90 cm`).
+   - **Renderer** : `Mesh Renderer` (`SM_VoidDome`, `SM_VortexRing`, `SM_RockCrystal`) + `Ribbon Renderer` (éclairs radiaux `Width = 25–45 cm`).
+   - **Matériau** : `M_VoidDome` (`Translucent`, `BaseColor = #191B32`, `Starfield` en `ViewSpace`, `Fresnel Exp = 4,0` émissif `#5D7EF4 → #FFFFFF`), `M_VortexRing` (`Additive`, `#FFFFFF` / `#5D7EF4`), `M_CrystalDebris` (`Opaque`/`Emissive`, mixte `#191B32` et cyan `#85D4FF`).
+   - **Courbes** : `DomeScale(t)` : `3,24 s → 0,45`, `3,68 s → 1,0` (`ease-out`) ; `DomeOpacity(t)` : `0,80` (`3,24–3,88 s`) → `0,0` (`4,16 s`, `ease-in`).
 
-3. **Crâne spectral et onde initiale (`0,00–0,48 s`)**
-   - Sprite ou mesh plan orienté vers la caméra affichant une texture de crâne stylisé à fort contraste (`Additive`), érodée en `0,24–0,36 s` par un masque cellulaire Voronoï pour l'effet de fragmentation osseuse + émetteur d'éclats.
-   - Anneau d'onde radiale (disque UV polaire avec texture de flammes/pics électriques) + émetteur de fumée sombre `#363E51` (`Translucent`, `Drag = 4`).
+2. **`NE_01_CratereGalaxie` (Couche 1 — Cratère d'obsidienne & spirale galactique, `4,20–6,52 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 4,20 s` (couche obsidienne + couche spirale).
+   - **Modules** : `Initialize Particle` (`Lifetime = 2,32 s`, `Sprite Size = 1765 × 1765 cm` cratère / `1060 × 1060 cm` spirale `[estimé]`), `Dynamic Material Parameters` (`TwistSpeed = 105°/s`, `CraterErosion`).
+   - **Renderer** : `Decal Renderer` (ou `Sprite Renderer` `Custom Facing Z-Up`).
+   - **Matériau** : `M_ObsidianCrater` (`Deferred Decal`/`Translucent`, `#090A0F`, opacité `0,90` érodée par masque radial) + `M_SpiralGalaxy` (`Additive`, `PolarCoordinates` + torsion spirale 4–5 bras, `#7197FA → #FBFFFF`).
+   - **Courbes** : `SpiralEmissive(t)` : `1,0` (`4,24–5,76 s`) → `0,0` (`6,52 s`) ; `CraterErosion(t)` : `0,0` (`4,20–5,80 s`) → `1,0` (`6,52 s`, `ease-in-out`).
 
-4. **Vortex spiralé, rayons célestes et réfraction (`0,28–2,48 s`)**
-   - Émetteur de rubans/mesh disque polarisé au sol en rotation rapide + cône vertical inversé (mesh cylindre évasé vers le bas) avec texture de rayons verticaux et léger décalage RGB dans le shader (3 samples de la texture avec offset U `±0,015`) pour l'irisation prismatique sans surcharge post-process.
-   - Plan/sphère de réfraction `Translucent` (`Opacity = 0`, `Refraction = 1,04` modulé par onde sinusoïdale) actif autour de `1,92–2,48 s`.
+3. **`NE_04_CraneSpectral` (Couche 4 — Crâne spectral, fragmentation & onde radiale, `0,00–0,48 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` (crâne + onde radiale) à `t = 0,00 s` + `Spawn Burst = 15` (éclats osseux) à `t = 0,24 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,36 s` crâne, `0,48 s` onde), `Scale Sprite Size` (crâne `230 → 655 cm` en `0,08 s`, onde `500 → 3500 cm` `[estimé]`), `Dynamic Material Parameters` (`VoronoiFracture`).
+   - **Renderer** : `Sprite Renderer` (`Facing Camera` crâne + `Custom Facing Z-Up` onde radiale).
+   - **Matériau** : `M_SpectralSkull` (`Additive`, silhouette crâne stylisée `#FFFFFF` / `#7599EE`, érodée par masque Voronoï), `M_JaggedShockwave` (`Additive`, pics électriques polaires + légère frange RGB).
+   - **Courbes** : `SkullScale(t)` `0,35 → 1,0` (`0,00–0,08 s`, `ease-out`) ; `VoronoiFracture(t)` `0,0` (`0,00–0,20 s`) → `1,0` (`0,36 s`).
 
-5. **Météore sphérique descendant (`2,48–3,20 s`)**
-   - Mesh sphère animé sur Z de `H_spawn` au sol en `0,72 s`, matériau `Translucent` sombre `#191B32` + `Fresnel` `#7C88F7` / `#FFFFFF` + 2e sphère légèrement plus grande (`1,03×`) portant des arcs électriques animés en `Additive`.
+4. **`NE_05_VortexRayonsCelestes` (Couche 5 — Colonne d'appel, vortex au sol & god-rays irisés, `0,28–2,48 s`)**
+   - **Spawn** : `Spawn Burst = 1` colonne (`0,28 s`), `Spawn Rate = 14/s` rubans vortex (`0,88–2,20 s`), `Spawn Burst = 1` cône 8 rayons (`1,80 s`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,56 s` colonne, `0,90 s` rubans, `0,68 s` rayons), `Shape Location` (anneau rayon `1350 cm`), `Vortex Force` (`Strength = 900`, sens anti-horaire `210°/s`) + `Point Attraction Force`, `Scale Mesh Size` (colonne largeur `360 cm`, vortex Ø `2700 cm` `[estimé]`).
+   - **Renderer** : `Mesh Renderer` (`SM_CallColumn`, `SM_GodRaysCone`) + `Ribbon Renderer` (rubans vortex).
+   - **Matériau** : `M_GodRaysPrismatic` (`Additive`, 3 samples texture rayons décalés `U ±0,015` pour dispersion cyan/magenta, `#85A5F0 / #FFFFFF`), `M_VortexRibbon` (`Additive`, `#6882EA / #F8FAFF`).
+   - **Courbes** : `GodRaysAlpha(t)` : `1,80 s → 0`, `2,24 s → 1,0` (`ease-in`), `2,48 s → 0` (`ease-out`).
 
-6. **Caméra, lumières et Post-Process**
-   - `PointLight` centrale bleu-violet synchronisée avec les pics (`0,12 s`, `2,24 s`, `3,36 s`), léger assombrissement (`PostProcess Exposure / Vignette`) entre `3,24 s` et `5,80 s`, `CameraShake` aux impacts (`0,08 s` et `3,24 s`) et dézoom `SpringArm` `×1,25`.
+5. **`NE_06_MeteoreVide` (Couche 6 — Sphère du vide descendante, `2,48–3,20 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 2,48 s` (sphère sombre + coque éclairs).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,72 s`, position initiale `Z = 1500 cm`), `Linear Velocity` (`Z = -1530 cm/s` `[estimé]`), `Scale Mesh Size` (Ø `900 cm` `[estimé]`).
+   - **Renderer** : `Mesh Renderer` (`SM_Sphere` + `SM_Sphere_103pct`).
+   - **Matériau** : `M_VoidOrb` (`Translucent`, `#191B32` / `#484247`, `Fresnel` `#7C88F7 → #FFFFFF`) + `M_OrbLightning` (`Additive`, arcs blancs `#FFFFFF`).
+   - **Courbes** : `ZPos(t)` linéaire `1500 → 450 cm` (`2,48–3,20 s`), légère compression squash `Z × 0,85` à `3,20 s`.
+
+6. **`NE_03_FumeeNuit`, `NE_02_RefractionSol` & `NE_00_LumiereAmbiance` (Couches 3, 2 & ambiance)**
+   - **Spawn** : `NE_03` : `Spawn Burst = 30` à `t = 0,08 s` ; `NE_02` : `Spawn Burst = 1` à `t = 1,92 s` ; `NE_00` : `Spawn Burst = 1` (`Light`, `0,00–6,00 s`).
+   - **Modules** : `NE_03` : `Lifetime = 0,60 s`, `Add Velocity` radiale `1300 cm/s`, `Drag = 4,0`, `Scale Sprite Size` (`220 → 680 cm` `[estimé]`) ; `NE_02` : `Lifetime = 0,56 s`, `Scale Mesh Size = 2800 cm`.
+   - **Renderer** : `Sprite Renderer` (fumée `#363E51`, `Translucent`), `Mesh Renderer` (plan réfraction `IOR = 1,04`), `Light Renderer` (`Radius = 2500 cm`, couplé à un `PostProcess` baissant l'exposition sur `3,24–5,80 s` + `CameraShake` à `0,08 s` et `3,24 s` + `SpringArm ×1,25`).
+   - **Matériau** : `M_DarkSmoke` (`Translucent`, `#363E51`), `M_GroundRefract` (`Translucent`, `Opacity = 0`, `Refraction = 1,04`).
+   - **Courbes** : `Refract(t)` cloche centrée à `2,24 s` ; `LightIntensity(t)` pics à `0,12 s`, `2,24 s`, `3,36 s`.
 
 ---
 
 ## 8. Critères de réussite
+
+> **Vérification du rendu** : contrôler uniquement les captures PNG générées dans `rendus/` et les paramètres documentés dans `parametres.md` (ne pas ouvrir les fichiers `.uasset`).
 
 1. **Lisibilité immédiate du crâne** : sur une capture à `120 ms`, la silhouette du crâne blanc-bleu (`~45 % H`) est parfaitement identifiable au centre de la fumée bleu nuit et de l'onde radiale déchiquetée.
 2. **Rayons célestes chromatiques + réfraction** : à `2240 ms`, les rayons descendants présentent des bordures irisées cyan/magenta et les lignes du sol en périphérie sont visiblement ondulées.

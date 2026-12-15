@@ -9,9 +9,10 @@
 - **Résolution source** : `1110 × 576 px` (`H = 576 px`, `W = 1110 px`) `[mesuré]`.
 - **Cadence d'origine** : `25 images/s` (`40 ms/frame`) `[mesuré]`.
 - **Cadence d'extraction** : `25 images/s` (cadence native intégrale ; supérieure au minimum de `15 images/s`) `[mesuré]`.
-- **Repère d'échelle (personnage)** :
-  - Avant dézoom (`0 ms`, frame 580) : `H_perso = 106 px`, soit `18,4 % H` `[mesuré]`.
-  - Après dézoom massif (`2320–4800 ms`, frame 676) : `H_perso = 52 px`, soit `9,0 % H` `[mesuré]` (facteur de dézoom `~2,0×` `[mesuré]`).
+- **Repère d'échelle (personnage = `180 cm`)** :
+  - Avant dézoom (`0 ms`, frame 580) : `H_perso = 106 px` (`18,4 % H`) `[mesuré]` → `1 px ≈ 1,70 cm` `[estimé]`.
+  - Après dézoom massif (`2320–4800 ms`, frame 676) : `H_perso = 52 px` (`9,0 % H`, dézoom `~2,0×`) `[mesuré]` → `1 px ≈ 3,46 cm` `[estimé]`.
+  - **Cotes clés converties en `cm`** `[estimé]` : tourbillon aérien cramoisi diamètre `~500 cm` (pétales `25–60 cm`) ; laser de découpe épaisseur `20–48 cm` ; éclairs magenta épaisseur `40–95 cm` ; tranchée volcanique `2780 × 685 cm` ; explosion en chaîne (3 lobes cumulés) `3115 × 1585 cm` ; épines noires longueur `415–900 cm` ; chacun des 3 cratères diamètre `760–900 cm`.
 - **Images de référence** (`reference/`) : `0000ms.png`, `1120ms.png`, `1360ms.png`, `1680ms.png`, `2320ms.png`, `2720ms.png`, `2800ms.png`, `3120ms.png`, `3840ms.png`, `4560ms.png`.
 
 ---
@@ -113,35 +114,46 @@ Compétence ultime démoniaque/volcanique en deux actes : sous une vignette roug
 
 ---
 
-## 7. Recette (Unreal Engine — Niagara, Materials, Post-Process, Decals)
+## 7. Recette (Unreal Engine 5.8 — Niagara, un émetteur par couche)
 
-1. **Post-Process Vignette cramoisi & Lignes de vitesse manga (`0,00–5,16 s`)**
-   - Créer un `Post-Process Material` combinant :
-     - un masque radial `RadialGradientExponential` inversé multiplié par un bruit qui défile lentement, teinté `#C6221C` (actif en continu) ;
-     - un masque polaire `PolarCoordinates` de pics noirs haute fréquence (`Step` dur) mélangé en alpha noir (`#100000`) aux 4 coins entre `1,32 s` et `2,12 s` via un `Material Parameter Collection` (`SpeedLinesAlpha`).
+Système unique `NS_FissureFoudreCramoisi` (`Duration = 5,16 s`, échelle `H_perso = 180 cm`, axe balayage `+X` sur `2780 cm` `[estimé]`). Émetteurs classés par ordre d'importance :
 
-2. **Balayage laser + Éclairs magenta (`1,28–1,92 s`)**
-   - Utiliser un point cible animé (`TargetPos`) qui glisse de `X=0` à `X=800 cm` en `0,48 s` :
-     - `Niagara Beam` fin et rectiligne (`Width = 10 cm`, `#FFFFFF` / `#FF522B`) entre la main du personnage et `TargetPos`.
-     - `3` `Niagara Ribbons` électriques (`Jitter Position` haute amplitude renouvelé chaque frame, cœur `#FFFFFF` + halo `#FE68D6` en `Additive`) reliant le personnage à `TargetPos` et à 1–2 points hors-champ à gauche.
-     - Émetteur de projections de lave + `Deferred Decal` de tranchée qui s'allonge dynamiquement derrière `TargetPos` (masque U progressif `0 → 1`).
+1. **`NE_04_LaserEtEclairsMagenta` (Couche 4 — Balayage laser & éclairs magenta, `1,28–1,92 s`)**
+   - **Spawn** : `Spawn Burst = 1` (laser droit) + `Spawn Burst = 3` (éclairs magenta) à `t = 1,28 s` + `Spawn Rate = 60/s` (gerbe de gouttes de lave au point cible mobile).
+   - **Modules** : paramètre `User.TargetPos` animé de `X = 400 cm` (`1,36 s`) à `X = 2780 cm` (`1,84 s`, `~4950 cm/s` `[estimé]`), `Beam Emitter Setup` (origine main personnage à `Z = 380 cm` → `TargetPos`), `Jitter Position` (`Amplitude = 90 cm`, rafraîchi toutes les `0,04 s`) sur les éclairs, `Gravity Force = -980 cm/s²` sur les projections de lave.
+   - **Renderer** : `Ribbon Renderer` (`Width = 25–45 cm` laser ; `50–95 cm` éclairs `[estimé]`) + `Sprite Renderer` (gouttes lave `Velocity Aligned`).
+   - **Matériau** : `M_CuttingLaser` (`Additive`, `#FFFFFF` / `#FF522B`, HDR `×10`) ; `M_MagentaBolt` (`Additive`, `#FFFFFF` cœur / `#FE68D6` aura, HDR `×8`).
+   - **Courbes** : `BeamAlpha(t)` `step` ON à `1,28 s`, OFF à `1,92 s`.
 
-3. **Détonation en chaîne 3 lobes + Distorsion + Fumée rouge sang (`2,72–3,68 s`)**
-   - Instancier `3` émetteurs identiques décalés dans l'espace (tous les `~260 cm` le long de la tranchée) et dans le temps (`+0 ms`, `+50 ms`, `+100 ms` à partir de `2,72 s`) :
-     - *Feu directionnel* (`Additive`, `0,20 s`) : sprites flammes étirées `#FEFFFF → #FF522B → #F8221B`.
-     - *Épines noires* (`Masked`/`Translucent`, `0,16 s`) : sprites de gerbes acérées `#200800` projetées radialement.
-     - *Réfraction* (`Translucent`, `Opacity = 0`, `Refraction = 1,06` sur normale bruitée, `0,24 s`) posée au sol.
-     - *Fumée rouge sang* (`Translucent`, `0,75 s`) : `18–22` sprites nuageux par lobe avec shader bicolore (`Lerp` entre `#160300` au cœur et `#F90E10` en érosion/bordure par `Particle Color` + `Blackbody/Gradient Map`), `Drag = 4,5`, et `20` étincelles blanches `Additive`.
+2. **`NE_05_ExplosionChaine` (Couche 5 — 3 lobes feu, épines noires, fumée rouge sang & cendres, `2,72–4,56 s`)**
+   - **Spawn** : `3` groupes décalés dans l'espace (`X = 750`, `1650`, `2550 cm` `[estimé]`) et le temps (`2,72 s`, `2,77 s`, `2,82 s`) : par lobe, `Spawn Burst = 14` (flammes), `Spawn Burst = 18` (épines noires), `Spawn Burst = 20` (fumée rouge sang à `T+0,16 s`), `Spawn Burst = 20` (étincelles) + `Spawn Rate = 15/s` (cendres `3,50–4,30 s`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,20 s` feu, `0,16 s` épines, `0,75 s` fumée, `1,1 s` cendres), `Add Velocity from Point` (`1800–3000 cm/s` initial) + `Drag = 4,5` sur la fumée, `Scale Sprite Size` (fumée `280 → 950 cm` ; épines longueur `415–900 cm` `[estimé]`), `Linear Velocity Z = +250 cm/s` sur les cendres.
+   - **Renderer** : `Sprite Renderer` (`Velocity Aligned` pour feu/épines ; `Facing Camera` pour fumée/étincelles/cendres).
+   - **Matériau** : `M_ChainFire` (`Additive`, `#FEFFFF → #FF522B → #F8221B`), `M_BlackSpines` (`Masked`/`Translucent`, `#200800`, opacité `0,90`), `M_BloodSmoke` (`Translucent`, dégradé bicolore `#160300` cœur / `#F90E10` bord érodé, opacité `0,90`), `M_AshFlakes` (`Translucent`, `#190B0A` / `#F90E10`).
+   - **Courbes** : `SmokeAlpha(Age)` montée `0 → 0,9` (`0,10`), maintien (`0,55`), fondu `0,0` (`1,0`) ; `FireScale(Age)` `0,3 → 1,2` (`ease-out`).
 
-4. **Trois cratères de braise & cendres (`2,80–4,80 s`)**
-   - `3` `Deferred Decals` placés sous les lobes (`#190B0A` base sombre + masque de fissures radiales émissif `#FFF8F5 → #FF4336 → #000000` entre `3,40 s` et `4,80 s`), surmontés d'un émetteur de fins rubans/flocons de cendres sombres s'élevant lentement (`Velocity Z = +80`).
+3. **`NE_01_TrancheeEtCrateres` (Couche 1 — Sillon volcanique & 3 cratères de braise, `1,36–4,80 s`)**
+   - **Spawn** : `Spawn Burst = 1` tranchée (`1,36 s`, longueur `2780 × 685 cm`) + `Spawn Burst = 3` cratères (`2,80 s`, Ø `830 cm` chacun à `X = 750 / 1650 / 2550 cm` `[estimé]`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 1,40 s` tranchée ; `2,00 s` cratères), `Dynamic Material Parameters` (`RevealU`, `EmberHeat`, `Erosion`).
+   - **Renderer** : `Decal Renderer` (UE 5.8).
+   - **Matériau** : `M_LavaTrenchDecal` (`Deferred Decal`, `#100000` + fil central `#FFEBD2 / #EE0B16` révélé par `RevealU`), `M_CraterNodeDecal` (`Deferred Decal`, `#190B0A` + fissures radiales `#FFF8F5 → #FF4336`).
+   - **Courbes** : `RevealU(t)` `0 → 1` (`1,36–1,84 s`, `linéaire`) ; `EmberHeat(t)` `1,0` (`3,50 s`) → `0,0` (`4,80 s`, `ease-in-out`).
 
-5. **Caméra & Lumières**
-   - Interpolation `SpringArm` `×2,0` entre `0,72 s` et `2,00 s`, `CameraShake` fort sur `1,28–1,92 s` et `2,72–3,04 s`, et `PointLight` rouge-orange suivant `TargetPos` puis flashant sur les 3 explosions.
+4. **`NE_03_AuraCramoisi` (Couche 3 — Tourbillon aérien & pétales noirs sur personnage, `0,00–5,16 s`)**
+   - **Spawn** : `Spawn Rate = 35/s` flammes écarlates + `25/s` pétales noirs (`0,00–2,64 s`, pic `0,72–1,92 s`).
+   - **Modules** : `Shape Location` (sphère rayon `250 cm` `[estimé]` attachée au personnage), `Vortex Force` (`Strength = 550`), `Scale Sprite Size` (flammes `120–240 cm`, pétales `25–60 cm` `[estimé]`).
+   - **Renderer** : `Sprite Renderer` (`Facing Camera`).
+   - **Matériau** : `M_CrimsonFlame` (`Additive`, `#FE160C` / `#FF9F84`), `M_DarkPetals` (`Masked`, `#220A04`).
+   - **Courbes** : `SpawnMultiplier(t)` `0,4` (`0–0,72 s`) → `1,0` (`0,80–1,92 s`) → `0,2` (`2,64–5,16 s`).
+
+5. **`NE_02_RefractionSol`, `NE_06_PostProcess` & `NE_00_LumiereCamera` (Couches 2, 6 & caméra)**
+   - **Spawn / Composants** : `NE_02` (`Spawn Burst = 1` à `2,72 s`, `Lifetime = 0,24 s`, plan `2900 × 1500 cm` `[estimé]`, `Refraction = 1,06` sur normale bruitée) ; `PostProcessMaterial` combinant vignette rouge `#C6221C` (`0–5,16 s`) et `PolarCoordinates` lignes de vitesse noires `#100000` (`SpeedLinesAlpha = 1` sur `1,32–2,12 s`) ; `Light Renderer` suivant `TargetPos` puis flashant sur les 3 lobes ; `SpringArm ×2,0` (`0,72–2,00 s`) + `CameraShake` à `1,28 s` et `2,72 s`.
 
 ---
 
 ## 8. Critères de réussite
+
+> **Vérification du rendu** : contrôler uniquement les captures PNG générées dans `rendus/` et les paramètres documentés dans `parametres.md` (ne pas ouvrir les fichiers `.uasset`).
 
 1. **Double encadrement visuel pendant le balayage** : sur une capture à `1680 ms`, les coins de l'écran affichent des lignes de vitesse noires nettes par-dessus la vignette rouge pendant que le laser droit et les éclairs magenta-blanc `#FE68D6` fendent le sol.
 2. **Tranchée incandescente lisible avant l'explosion** : à `2320 ms`, le sillon noir parcouru d'une ligne de magma brillante s'étend sur `~72 %` de la largeur de l'écran après le retour au sol du personnage.

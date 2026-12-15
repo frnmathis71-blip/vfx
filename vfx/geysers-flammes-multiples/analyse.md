@@ -9,7 +9,9 @@
 - **Résolution utile (fenêtre VFX)** : `1080 × 607 px` (`W = 1080 px`, `H = 607 px`) `[mesuré]`.
 - **Cadence d'origine** : `60 images/s` `[mesuré]`.
 - **Cadence d'extraction** : `20 images/s` (`50 ms/frame`, supérieure au minimum de `15 images/s`) `[mesuré]`.
-- **Repère d'échelle** : aucun personnage dans la scène (monticule central de pierres d'environ `70 px` de haut = `11,5 % H` `[mesuré]`) ; dimensions exprimées en `% W` et `% H`.
+- **Repère d'échelle (référence personnage = `180 cm`)** :
+  - Même arène que `eruption-volcanique-cercle` (aucun personnage dans le cadre ; monticule central `70 px` = `11,5 % H` `[mesuré]`, envergure totale calibrée sur `1000 cm` = `~5,5× H_perso` `[supposé]`, soit `1 px ≈ 0,93 cm` `[estimé]`).
+  - **Cotes clés converties en `cm`** `[supposé/estimé]` : chacun des `7` télégraphes circulaires rouges Ø `170–220 cm` ; vortex central de rubans de feu `340 cm` large × `230 cm` haut ; chaque aiguille de geyser largeur `45–65 cm` × hauteur `300–465 cm` ; flaque de flammes résiduelle Ø `170–215 cm` ; cheminée centrale largeur `310 cm` × hauteur `> 400 cm`.
 - **Images de référence** (`reference/`) : `0600ms.png`, `0900ms.png`, `1200ms.png`, `1350ms.png`, `1650ms.png`, `1950ms.png`, `2400ms.png`, `3000ms.png`.
 
 ---
@@ -88,22 +90,43 @@ Compétence pyromantique multi-impacts en cascade : sept petits cercles de tél�
 
 ---
 
-## 7. Recette (Unreal Engine — Niagara, Materials, Lights)
+## 7. Recette (Unreal Engine 5.8 — Niagara, un émetteur par couche)
 
-1. **Système de 7 télégraphes + geysers en cascade (`0,00–3,60 s`)**
-   - Créer un sous-système réutilisable (`NE_FlameGeyser`) déclenché à `7` positions en couronne avec des délais échelonnés (`0,85 s`, `1,00 s`, `1,20 s`, `1,35 s`, `1,50 s`, `1,65 s`, `1,80 s`) :
-     - `Deferred Decal` cercle rouge `#D62031` actif de `0,00 s` jusqu'au temps d'éruption du geyser ;
-     - À l'éruption : `1` sprite flipbook de jet vertical étroit (`Scale X=0,35, Y=3,2`, `Additive`, `#FFFDFB → #FF7300`, vie `0,30 s`) + `6` sprites de flammes basses au sol (vie `1,1 s`) + `5` meshes de cailloux noirs avec gravité (`980 cm/s²`) + `PointLight` flash rapide.
+Système unique `NS_GeysersFlammesMultiples` (`Duration = 3,60 s`, envergure `1000 cm`, référence `H_perso = 180 cm` `[supposé]`). Émetteurs classés par ordre d'importance :
 
-2. **Vortex central de rubans (`0,75–1,25 s`)**
-   - Mesh de rubans hélicoïdaux (ou `Niagara Ribbon` en `Orbital Velocity` rapide `600°/s`) avec texture de flammes filandreuses en `Panner`, couleur `#FFFAFA → #FF7900`, qui se contracte vers l'axe central à `1,15 s`.
+1. **`NE_03_GeysersCascade` (Couche 3 — 7 geysers périphériques décalés + flaques + cailloux, `0,85–3,60 s`)**
+   - **Spawn** : `7` instances (ou `Array` de `7` positions en couronne `R = 260–460 cm` `[supposé]`) déclenchées en cascade à `0,85`, `1,00`, `1,20`, `1,35`, `1,50`, `1,65`, `1,80 s` : par point, `Spawn Burst = 1` jet vertical + `Spawn Burst = 6` flammes basses + `Spawn Burst = 5` cailloux noirs.
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,30 s` jet ; `1,20 s` flammes basses ; `0,80 s` cailloux), `Scale Sprite Size` (jet `55 × 400 cm` ; flaque Ø `190 cm` `[supposé]`), `Add Velocity in Cone` (`450 cm/s`) + `Gravity = -980 cm/s²` sur cailloux (`12–22 cm`).
+   - **Renderer** : `Sprite Renderer` (flipbook `8×8` jet vertical `Facing Y-Locked` & flammes sol) + `Mesh Renderer` (`SM_RockChunk`) + `Light Renderer` (flash local `Radius = 450 cm`).
+   - **Matériau** : `M_FlameGeyserJet` (`Additive`, `#FFFDFB → #FF7300`, HDR `×12`), `M_GroundEmberPuddle` (`Additive`/`Translucent`, refroidissement `#FF7300 → #200800`).
+   - **Courbes** : `JetScaleY(Age)` `0,15 → 1,0` (`0,0–0,30`, `ease-out`) → `0,4` (`1,0`) ; `PuddleEmissive(Age)` `1,0 → 0,0` (`ease-in`).
 
-3. **Cheminée de feu centrale volumétrique (`1,20–2,85 s`)**
-   - Émetteur Niagara `Spawn Rate = 35/s` actif **uniquement de `1,20 s` à `2,30 s`** (pour obtenir le détachement naturel par le bas !), `Sprite Renderer` avec flipbook de feu réaliste (`8×8`), `Velocity Z = +400`, `Scale` croissant avec l'âge (`0,6 → 2,2`), couleur pilotée par `Blackbody` / courbe `#FFFDFB → #FF7300 → fumée sombre` + `PointLight` centrale vibrante (`Noise` sur intensité).
+2. **`NE_04_ChemineeCentrale` (Couche 4 — Grande colonne de feu centrale qui se détache, `1,20–2,85 s`)**
+   - **Spawn** : `Spawn Rate = 35/s` **uniquement de `1,20 s` à `2,30 s`** (la coupure nette à `2,30 s` produit naturellement le détachement par la base jusqu'à `2,85 s`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,55 s`, taille initiale `140 cm`), `Shape Location` (Cylinder `R = 55 cm`), `Linear Velocity` (`Z = +700 cm/s` `[supposé]`), `Scale Sprite Size` (`140 → 340 cm` avec l'âge), `SubUV Animation` (`8×8` flipbook feu), `Scale Color`.
+   - **Renderer** : `Sprite Renderer` (`Facing Camera`) + `Light Renderer` (`Radius = 1500 cm`, bruit sur intensité).
+   - **Matériau** : `M_VolumetricFirePlume` (`Additive` + passe `Translucent` fumée sombre en haut, `#FFFDFB → #FF7300 → #FF8900`).
+   - **Courbes** : `Size(Age)` `0,5 → 1,8` (`linéaire`) ; `Color(Age)` `#FFFDFB` (`0,0–0,2`) → `#FF7300` (`0,6`) → `#301008` (`1,0`).
+
+3. **`NE_02_VortexRubansFeu` (Couche 2 — Tourbillon central d'amorçage, `0,75–1,25 s`)**
+   - **Spawn** : `Spawn Burst = 8` rubans à `t = 0,75 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,50 s`), `Shape Location` (Sphere `R = 170 cm` `[supposé]`), `Vortex Force` (`Strength = 1200`, `~600°/s`) + `Point Attraction Force` croissante à `1,15 s`.
+   - **Renderer** : `Ribbon Renderer` (`Width = 18–35 cm`) ou `Mesh Renderer` (`SM_FireSwirlRibbons` `340 × 230 cm`).
+   - **Matériau** : `M_FireRibbon` (`Additive`, texture flammes étirées en `Panner`, `#FFFAFA → #FF7900`).
+   - **Courbes** : `Radius(t)` `170 cm` (`0,85 s`) → `40 cm` (`1,25 s`, `ease-in` alimentant la cheminée).
+
+4. **`NE_01_TelegraphesMultiples` & `NE_05_PoussiereEtincelles` (Couches 1 & 5 — 7 cercles rouges, poussière & étincelles)**
+   - **Spawn** : `NE_01` : `Spawn Burst = 7` à `t = 0,00 s` (mêmes 7 positions que `NE_03`, Ø `170–220 cm` `[supposé]`, `Lifetime` calée sur le délai exact de chaque geyser : `0,85..1,80 s`) ; `NE_05_Dust` : `Spawn Burst = 28` (`0,00 s`, `Lifetime = 1,20 s`, `Drag = 3,0`) ; `NE_05_Sparks` : `Spawn Rate = 35/s` (`0,90–2,60 s`, `Lifetime = 0,70 s`).
+   - **Modules** : `NE_01` : `Scale Sprite Size`, `Scale Color` ; `NE_05_Sparks` : `Add Velocity in Cone` (`Z = +600 cm/s`), `Curl Noise Force = 60`, taille `4–10 cm`.
+   - **Renderer** : `Decal Renderer` (`NE_01`) + `Sprite Renderer` (`NE_05` poussière `Translucent`, étincelles `#FFF6E7 / #FF8900` `Additive`).
+   - **Matériau** : `M_SmallRedTelegraph` (`Additive`, `#D62031` double anneau, fond opacité `0,30`).
+   - **Courbes** : `TelegraphAlpha(t)` `0 → 1` (`0,00–0,15 s`), `step` OFF à l'instant d'éruption.
 
 ---
 
 ## 8. Critères de réussite
+
+> **Vérification du rendu** : contrôler uniquement les captures PNG générées dans `rendus/` et les paramètres documentés dans `parametres.md` (ne pas ouvrir les fichiers `.uasset`).
 
 1. **Lisibilité des 7 télégraphes rouges (`600 ms`)** : 7 petits cercles rouges distincts entourent la poussière centrale sans se confondre.
 2. **Vortex central en rubans distinct des geysers (`900 ms`)** : les rubans de flammes horizontaux tourbillonnent clairement au centre tandis qu'une fine aiguille verticale jaillit d'un cercle périphérique.

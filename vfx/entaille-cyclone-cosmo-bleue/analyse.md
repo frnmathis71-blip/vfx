@@ -9,9 +9,10 @@
 - **Résolution utile (viewport 3D recadré sans panneaux d'interface)** : `590 × 470 px` (`x = 310..900, y = 755..1225` dans la source `1080 × 1920`) `[mesuré]`.
 - **Cadence d'origine** : `60 images/s` (`16,67 ms/frame`) `[mesuré]`.
 - **Cadence d'extraction** : `60 images/s` (cadence native intégrale requise car durée `< 2 s`) `[mesuré]`.
-- **Repère d'échelle (personnage)** :
-  - Vue de profil (`p3 #000`) : `H_perso = 68 px` (`14,5 % H`) `[mesuré]`.
+- **Repère d'échelle (personnage = `180 cm`)** :
+  - Vue de profil (`p3 #000`) : `H_perso = 68 px` (`14,5 % H`) `[mesuré]` → `1 px ≈ 2,65 cm` `[estimé]`.
   - Vue 3/4 (`p2 #042`) : empreinte personnage `~85–98 px` (`18–20 % H`) `[mesuré]`.
+  - **Cotes clés converties en `cm`** `[estimé]` : cyclone horizontal Ø `830–940 cm` suspendu à `Z = 145 cm` du sol ; croissant épaisseur ventre `48–74 cm` ; aiguilles cyan verticales hauteur `540 cm` ; traits d'encre noirs obliques longueur `450 cm` ; arche hémisphérique d'encre noire Ø `555 cm` × hauteur `430 cm` ; entailles en X longueur `475–635 cm` ; nova stellaire centrale Ø `720 cm` ; lumière ponctuelle au sol rayon `360 cm`.
 - **Images de référence** (`reference/`) : 7 images chronologiques vue 3/4 (`0000ms.png`, `0150ms.png`, `0450ms.png`, `0950ms.png`, `1300ms.png`, `1650ms.png`, `1750ms.png`) + 3 images vue de profil rasant (`0450ms-profil.png`, `1050ms-profil.png`, `1300ms-profil.png`).
 
 ---
@@ -107,29 +108,50 @@ Combo d'entaille d'épée à dilatation temporelle stylisé anime : un coup circ
 
 ---
 
-## 7. Recette (Unreal Engine — Niagara, Materials)
+## 7. Recette (Unreal Engine 5.8 — Niagara, un émetteur par couche)
 
-1. **Contrôle de dilatation temporelle dans Niagara (`0,00–1,95 s`)**
-   - Créer un `Niagara System` (`NS_CosmicCycloneSlash`) avec un paramètre `User.CycloneTimeScale` (ou une courbe de `Rotation Rate` / `UV Panner Speed` intégrée) suivant le profil : `1,0` (`0,00–0,20 s`) → **`0,05`** (`0,20–1,58 s`) → **`1,8`** (`1,60–1,95 s`).
-   - Appliquer ce multiplicateur uniquement aux émetteurs de la couronne externe (disque tourbillon, croissant principal, aiguilles figées), tout en laissant les émetteurs du combo interne tourner à vitesse `1,0`.
+Système unique `NS_EntailleCycloneCosmoBleue` (`Duration = 1,95 s`, échelle `H_perso = 180 cm`, plan du cyclone à `Z = 145 cm` `[estimé]`). Paramètre système `User.CycloneTimeScale(t)` : `1,0` (`0,00–0,20 s`) → **`0,05`** (`0,20–1,58 s`, ralenti temporel) → **`1,8`** (`1,60–1,95 s`, reprise en fouet). Émetteurs classés par ordre d'importance :
 
-2. **Cyclone horizontal & Croissant double-couche (`0,10–1,95 s`)**
-   - *Disque interne* : mesh anneau/disque à `Z = +80 cm` (`~0,8× H_perso`), shader `Translucent` polaire avec bruit spiralé `#2E4CBE` / `#000712`.
-   - *Croissant principal* : mesh ruban arc `240°` en `Additive` (`#FFFFFF` / `#4869DD` HDR `×6`, pointe effilée par masque UV) + un second ruban identique décalé de `-15°` en `Translucent` **noir pur `#000000`** activé surtout lors du fouet final (`1,60–1,80 s`).
-   - *Aiguilles 3D* : `3` sprites verticaux étirés cyan (`Additive`) + `2` sprites/meshes d'aiguilles obliques noires (`Masked`, `#001929`) figés sur le périmètre.
+1. **`NE_03_CroissantPrincipal` (Couche 3 — Croissant blanc-bleu + bordure noire de fouet, `0,10–1,95 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` (croissant lumineux + croissant noir décalé de `-15°`) à `t = 0,10 s` + `Spawn Burst = 1` (fin arc secondaire) à `t = 1,80 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 1,85 s`, position `Z = 145 cm`), `Scale Mesh Size` (Ø `880 cm`, épaisseur ventre `60 cm` `[estimé]`), `Update Mesh Orientation` (`Rotation Rate Z = -750°/s * User.CycloneTimeScale`, produisant le fouet de `270°` en `0,20 s` à la reprise `1,60–1,80 s`), `Scale Color`.
+   - **Renderer** : `Mesh Renderer` (`SM_CrescentArc240` ×2).
+   - **Matériau** : `M_CosmicCrescent` (`Additive`, `#FFFFFF / #FCFFFF` cœur HDR `×8`, bord `#4869DD / #549CCE`), `M_CrescentBlackTrail` (`Translucent`, **noir `#000000`**, opacité `0,90` activée surtout sur `1,60–1,80 s`).
+   - **Courbes** : `Scale(t)` `0,4 → 1,0` (`0,10–0,20 s`), stable en ralenti, affinement `1,0 → 0,15` (`1,80–1,95 s`) ; `BlackTrailAlpha(t)` `0,2` (`0,20–1,55 s`) → `0,95` (`1,60–1,78 s`) → `0,0` (`1,90 s`).
 
-3. **Arches d'encre noire & gribouillis verticaux (`0,85–1,85 s`)**
-   - Mesh hémisphère creux (`SM_InkArch`) à matériau `Translucent` / `Masked` : bord supérieur en noir opaque `#001929` découpé par un bruit dur (`Step`), moitié inférieure en voile blanc-gris doux (`opacité 35 %`), animé en `Scale` rapide (`0,5 → 1,2`) sur `4` impulsions (`0,85`, `1,05`, `1,30`, `1,75 s`).
-   - Émetteur de `4` sprites verticaux de traits zigzag noirs (`Masked`, durée `0,08 s`) apparaissant autour du dôme à chaque coupe.
+2. **`NE_02_DisqueTourbillon` (Couche 2 — Disque cosmique bleu interne, `0,15–1,90 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 0,15 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 1,75 s`, `Z = 140 cm`), `Scale Mesh Size` (Ø `350 → 830 cm` `[estimé]`), `Update Mesh Orientation` (`Rotation Rate Z = -540°/s * User.CycloneTimeScale`), `Dynamic Material Parameters` (`SwirlPan * User.CycloneTimeScale`).
+   - **Renderer** : `Mesh Renderer` (`SM_FlatRingDisk`).
+   - **Matériau** : `M_CosmicSwirlDisk` (`Translucent`/`Additive`, `PolarCoordinates` + bruit spiralé `#2E4CBE / #171FA6` sur creux `#000712`, centre évidé).
+   - **Courbes** : `Opacity(t)` : `0,70` (`0,25–0,85 s`) → `0,40` (`1,00–1,55 s`) → `0,0` (`1,90 s`, `ease-out`).
 
-4. **Rafale interne en X, Nova stellaire et Étoiles (`0,85–1,95 s`)**
-   - Émetteur de `4` sprites d'entailles linéaires (`0,85–1,20 s`, orientations aléatoires en X, `#FFFFFF` / `#4869DD`, durée `0,08 s`).
-   - À `1,25 s`, sprite `Facing Camera` d'étoile à 8–10 branches pointues (`#FFFFFF` / `#4B6AD3`, durée `0,25 s`, `Scale 0,2 → 1,1 → 0,0`).
-   - Émetteur de `20` petites étoiles 4 branches en orbite ralentie puis éjectées radialement à `1,60 s`, plus une `PointLight` bleue `#3656B6` sous le personnage.
+3. **`NE_05_ArchesEncreNoire` (Couche 5 — Dômes d'encre noire & zigzags verticaux du combo interne, `0,85–1,85 s`)**
+   - **Spawn** : `Spawn Burst = 1` (arche) + `Spawn Burst = 4` (zigzags verticaux) à `t = 0,85 s`, `1,05 s`, `1,30 s` et `1,75 s` (vitesse normale `1,0`, hors ralenti).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,22 s` arche ; `0,08 s` zigzags), `Scale Mesh Size` (arche Ø `280 → 555 cm`, hauteur `430 cm` `[estimé]`), `Shape Location` (Ring rayon `260 cm` pour les zigzags), `Dynamic Material Parameters` (`InkErosion`).
+   - **Renderer** : `Mesh Renderer` (`SM_InkHemisphereArch`) + `Sprite Renderer` (`Facing Y-Locked` pour les zigzags noirs).
+   - **Matériau** : `M_InkArch` (`Translucent`/`Masked`, couronne haute **noir-bleu `#001929`** à découpe `Step` dure + moitié basse voile blanc-gris `opacité 0,35`), `M_BlackZigzag` (`Masked`, `#000712`).
+   - **Courbes** : `ArchScale(Age)` `0,5 → 1,15` (`ease-out`) ; `InkErosion(Age)` `0,0` (`0–0,5`) → `1,0` (`1,0`).
+
+4. **`NE_06_ComboX_NovaEtEtoiles` (Couche 6 — Entailles en X, nova 8–10 branches & étoiles 4 branches, `0,00–1,95 s`)**
+   - **Spawn** : `Spawn Burst = 1` entaille X à `0,85`, `0,95`, `1,08`, `1,18 s` ; `Spawn Burst = 1` nova centrale à `1,25 s` ; `Spawn Burst = 20` petites étoiles 4 branches à `0,10 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,09 s` X-slash ; `0,25 s` nova ; `1,85 s` étoiles), `Scale Sprite Size` (X-slash `550 × 80 cm` ; nova Ø `720 cm` ; étoiles `16–36 cm` `[estimé]`), `Vortex Force * User.CycloneTimeScale` sur les étoiles puis impulsion radiale `800 cm/s` à `1,60 s`.
+   - **Renderer** : `Sprite Renderer` (`Facing Camera`, rotations aléatoires sur X-slash).
+   - **Matériau** : `M_XSlash` (`Additive`, `#FFFFFF / #4869DD` HDR `×10`), `M_StarburstNova` (`Additive`, 8–10 pics `#FFFFFF / #4B6AD3 / #244DA8` HDR `×12`), `M_FourPointStar` (`Additive`, `#FFFFFF / #549CCE`).
+   - **Courbes** : `NovaScale(Age)` `0,2 → 1,1` (`0,0–0,25`, `ease-out`) → `0,0` (`1,0`, `ease-in`).
+
+5. **`NE_04_Aiguilles3D` & `NE_01_LumiereSol` (Couches 4 & 1 — Aiguilles figées & lumière au sol)**
+   - **Spawn** : `NE_04` : `Spawn Burst = 3` (aiguilles verticales cyan) + `Spawn Burst = 2` (traits obliques noirs) à `t = 0,25 s` ; `NE_01` : `Spawn Burst = 1` (`Light`, `0,05–1,90 s`).
+   - **Modules** : `NE_04` : `Lifetime = 1,30 s`, `Scale Sprite Size` (aiguilles cyan `40 × 540 cm` ; traits noirs `25 × 450 cm` inclinés `+30°` `[estimé]`), mouvement figé par `User.CycloneTimeScale` ; `NE_01` : `Light Radius = 360 cm` à `Z = 60 cm`.
+   - **Renderer** : `Sprite Renderer` (`Velocity/Custom Aligned` pour aiguilles) + `Light Renderer` (`#3656B6 / #2E4CBE`).
+   - **Matériau** : `M_CyanNeedle` (`Additive`, `#FFFFFF / #488FB6`), `M_InkNeedle` (`Masked`, `#001929 / #000000`).
+   - **Courbes** : `NeedleAlpha(t)` `1,0` (`0,25–1,50 s`) → `0,0` (`1,60 s`) ; `LightIntensity(t)` pics à `0,15 s`, `0,95 s` et `1,30 s`.
 
 ---
 
 ## 8. Critères de réussite
+
+> **Vérification du rendu** : contrôler uniquement les captures PNG générées dans `rendus/` et les paramètres documentés dans `parametres.md` (ne pas ouvrir les fichiers `.uasset`).
 
 1. **Ralenti temporel immédiatement perceptible** : entre `250 ms` et `1550 ms`, le grand croissant bleu-blanc et ses aiguilles restent quasi figés en l'air pendant que les coups internes claquent à vitesse normale.
 2. **Lisibilité 3D de profil** : vu de profil (`1050 ms`), on distingue clairement l'élévation du cyclone horizontal (`~0,8× H_perso`), les aiguilles cyan montant haut dans le ciel, les 2 aiguilles noires diagonales et l'arche hémisphérique bordée d'encre noire autour du personnage.

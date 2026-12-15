@@ -9,8 +9,9 @@
 - **Résolution utile (fenêtre VFX)** : `1080 × 607 px` (`W = 1080 px`, `H = 607 px`) `[mesuré]`.
 - **Cadence d'origine** : `60 images/s` `[mesuré]`.
 - **Cadence d'extraction** : `20 images/s` (`50 ms/frame`, supérieure au minimum de `15 images/s` pour un effet `> 2 s`) `[mesuré]`.
-- **Repère d'échelle (personnage / statue au premier plan bas-gauche)** :
-  - Hauteur apparente du personnage/statue au premier plan : `H_perso = 182 px` (`30,0 % H`) `[mesuré sur 0150ms.png]`. Note : la cible étant en arrière-plan perspective, toutes les tailles sont également fournies en `% W` et `% H` de la fenêtre VFX.
+- **Repère d'échelle (personnage = `180 cm`)** :
+  - Hauteur apparente du personnage/statue au premier plan : `H_perso = 182 px` (`30,0 % H`) `[mesuré sur 0150ms.png]`. La cible se trouvant plus loin en perspective, la zone carrée est calibrée sur une AoE ARPG de `600 × 600 cm` (`~3,3× H_perso` de côté `[supposé]`, soit `1 px ≈ 1,30 cm` au plan cible `[estimé]`).
+  - **Cotes clés converties en `cm`** `[supposé/estimé]` : carré holographique `600 × 600 cm`, hauteur ruban `25 cm` ; réticule central Ø `275 cm` ; lasers barrage largeur `10–25 cm`, laser rouge verrouillage largeur `18 cm` ; triple dôme d'implosion Ø externe `745 cm` (hauteur `570 cm`), coque noire médiane Ø `470 cm`, cœur Ø `300 cm` ; double dôme explosif Ø `630 cm` (hauteur `465 cm`) ; onde de choc radiale au sol Ø `1100 cm`.
 - **Images de référence** (`reference/`) : `0150ms.png`, `1100ms.png`, `2450ms.png`, `2650ms.png`, `3200ms.png`, `3900ms.png`, `4000ms.png`, `4100ms.png`, `4200ms.png`, `4400ms.png`.
 
 ---
@@ -116,27 +117,46 @@ Frappe orbitale sci-fi / cyberpunk à haute lisibilité tactique : une zone carr
 
 ---
 
-## 7. Recette (Unreal Engine — Niagara, Materials, Post-Process)
+## 7. Recette (Unreal Engine 5.8 — Niagara, un émetteur par couche)
 
-1. **Périmètre holographique & Réticule de verrouillage (`0,00–4,00 s`)**
-   - Créer un mesh ruban carré (4 parois basses, UV `U` continu de `0` à `4`) avec texture d'alerte (chevrons + motif graphique) en `Panner` continu (`Speed U = 0,4`), matériau `Additive`, couleur pilotée par un `Linear Color Curve` (`#0095E6` `0–2,5 s` → `#8C50B7` `2,65 s` → `#F72B1A` `2,8–4,0 s`).
-   - Ajouter un plan circulaire central (`réticule rotatif` + 4 petits cylindres de balises) partageant le même paramètre de couleur.
+Système unique `NS_FrappeOrbitaleCyber` (`Duration = 4,90 s`, échelle cible `600 × 600 cm`, référence `H_perso = 180 cm` `[supposé]`). Émetteurs classés par ordre d'importance :
 
-2. **Barrage de tirs cyan, laser rouge & projectile orbital (`0,50–3,95 s`)**
-   - Cône volumétrique doux (`Additive` + `DepthFade = 80`) au-dessus du centre.
-   - Émetteur Niagara de `7` `Ribbon/Beam` tirés entre `0,85 s` et `1,90 s` depuis un point élevé vers des coordonnées aléatoires dans le carré, chacun déclenchant un `Sub-Emitter` d'éclaboussure/étincelles au point d'impact.
-   - Cylindre laser vertical rouge (`2,80–3,70 s`, `#FFFFFF` / `#F72B1A`), puis coupure à `3,75 s` et descente rapide d'un projectile cylindrique cyan (`3,80–3,95 s`) laissant de petits cubes/pixels `Additive` derrière lui.
+1. **`NE_01_PerimetreEtReticule` (Couche 1 — Carré holographique, réticule & 4 balises, `0,00–4,00 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 0,00 s` (carré ruban) + `Spawn Burst = 1` à `t = 2,30 s` (réticule) + `Spawn Burst = 4` à `t = 2,30 s` (balises coins).
+   - **Modules** : `Initialize Particle` (`Lifetime = 4,00 s` carré ; `1,70 s` réticule), `Scale Mesh Size` (carré `600 × 600 cm`, hauteur ruban `25 cm` ; réticule Ø `275 cm` `[supposé]`), `Sprite Rotation Rate = 60°/s` sur réticule interne, `Scale Color` piloté par courbe chromatique partagée.
+   - **Renderer** : `Mesh Renderer` (`SM_SquareRibbon`, `SM_BeaconPin`) + `Sprite Renderer` (`Custom Facing Z-Up` réticule).
+   - **Matériau** : `M_HoloHazardRibbon` (`Additive`, texture chevrons/signalétique générique en `Panner U = 0,4`), `M_TargetReticle` (`Additive`).
+   - **Courbes** : `HUDColor(t)` : `#0095E6` (`0–2,50 s`) → `#8C50B7` (`2,65 s`) → `#F72B1A` (`2,80–4,00 s`, `linéaire` puis `step` OFF à `4,00 s`).
 
-3. **Triple dôme d'implosion (`3,95–4,05 s`)**
-   - `3` meshes hémisphères concentriques activés sur `0,10 s` : externe (`Scale 1,6`, `Translucent` Fresnel `#0E9BDD`), médian (`Scale 1,0`, `Translucent` **noir `#050814` opacité `0,9`**), interne (`Scale 0,65`, `Additive` `#F6FFFC` + flare horizontal) + burst de `12` petits meshes de roche noire à la base.
+2. **`NE_02_LasersEtProjectile` (Couche 2 — Cône atmosphérique, barrage cyan, laser rouge & ogive, `0,50–3,95 s`)**
+   - **Spawn** : `Spawn Burst = 1` cône (`0,50 s`) ; `Spawn Rate = 7/s` barrage cyan (`0,85–1,90 s`) ; `Spawn Burst = 1` laser rouge (`2,80 s`) ; `Spawn Burst = 1` ogive bleue (`3,80 s`) + `Spawn Rate = 40/s` pixels traînée (`3,80–3,95 s`).
+   - **Modules** : `Beam Emitter Setup` (barrage : origine `Z = 1800 cm` → aléatoire dans `±260 cm` ; laser rouge : `Z = 1800 → 0 cm`, largeur `18 cm` ; ogive : vitesse `Z = -5200 cm/s` `[estimé]`), `Generate Location Event` déclenchant un `Sub-Emitter` d'éclaboussures/étincelles à chaque impact barrage.
+   - **Renderer** : `Mesh Renderer` (`SM_VolumetricCone` Ø `300 cm`) + `Ribbon Renderer` (barrage `Width = 10–25 cm`, laser rouge `18 cm`) + `Sprite Renderer` (pixels carrés cyan-vert `10–15 cm`).
+   - **Matériau** : `M_VolCone` (`Additive` + `DepthFade = 80 cm`, opacité `0,25`), `M_OrbitalBeam` (`Additive`, HDR `×10`, `#0095E6` / `#F72B1A` / `#FFFFFF`).
+   - **Courbes** : `RedBeamAlpha(t)` : `1,0` (`2,80–3,70 s`) → `0,0` (`3,75 s`, créant le silence avant l'ogive `3,80–3,95 s`).
 
-4. **Double dôme explosif, gerbe interne & Post-Process (`4,10–4,90 s`)**
-   - `2` meshes hémisphères Fresnel (`Scale 1,0` et `Scale 1,12`), couleur `#00A0E4 → #5C61CE`, accompagnés d'un émetteur interne de `100` sprites `Velocity Aligned` très étirés (`#FAFFFF` / `#00A0E4`, `Drag = 4`) et d'une couronne de flammes au sol (`#00A0E4 → #5C61CE` avec couche `Translucent` de dents sombres).
-   - `Post-Process Material` activé de `4,10 s` à `4,30 s` : `Radial Blur` centré sur la position écran de l'impact + masque de `speed-lines` bleues dans les 4 coins (`4,15–4,30 s`), couplé à un `CameraShake` sec.
+3. **`NE_03_TripleDomeImplosion` (Couche 3 — *Impact Frame* 3 dômes concentriques & roches, `3,95–4,05 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` pour chacun des 3 dômes (`OuterBlue`, `MidBlack`, `InnerCore`) + `Spawn Burst = 12` roches noires à `t = 3,95 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,10 s` dômes ; `0,35 s` roches), `Scale Mesh Size` (externe Ø `745 cm`, médian noir Ø `470 cm`, interne Ø `300 cm` `[supposé]`), `Add Velocity` vers le haut `500 cm/s` + `Gravity = -980 cm/s²` sur roches (`20–40 cm`).
+   - **Renderer** : `Mesh Renderer` (`SM_Hemisphere` ×3, `SM_DarkRock`) + `Sprite Renderer` (flare horizontal cyan `585 × 40 cm`).
+   - **Matériau** : `M_DomeOuter` (`Translucent`, `Fresnel` `#0E9BDD`), `M_DomeBlack` (`Translucent`, **noir `#050814` opacité `0,90`**), `M_DomeCore` (`Additive`, `#F6FFFC` HDR `×10`).
+   - **Courbes** : `ImplosionScale(Age)` `step` à `1,0` puis contraction `1,0 → 0,85` sur `0,10 s`.
+
+4. **`NE_05_DoubleDomeExplosif` (Couche 5 — Double coque holo, feu d'artifice interne & couronne violette, `4,10–4,90 s`)**
+   - **Spawn** : `Spawn Burst = 2` (coques concentriques à `4,10 s`) + `Spawn Burst = 100` (étincelles radiales internes à `4,10 s`) + `Spawn Burst = 1` (couronne de flammes au sol à `4,10 s`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,80 s`), `Scale Mesh Size` (coque 1 Ø `630 cm`, coque 2 Ø `700 cm` `[supposé]`), `Add Velocity in Sphere` (`900–1500 cm/s`) + `Drag = 4,0` + `Scale Sprite Size by Speed` (`4 × 150 cm`) sur les `100` étincelles.
+   - **Renderer** : `Mesh Renderer` (`SM_Hemisphere` ×2, `SM_BaseFlameRing`) + `Sprite Renderer` (`Velocity Aligned` étincelles).
+   - **Matériau** : `M_HoloBlastDome` (`Translucent`/`Additive`, `Fresnel`, `#00A0E4 → #5C61CE`), `M_BasePlasma` (`Additive` + `Translucent` dents noires).
+   - **Courbes** : `DomeColor(t)` : `#00A0E4` (`4,10–4,30 s`) → `#5C61CE` (`4,40–4,90 s`) ; `DomeScale(t)` `0,85 → 1,08` (`ease-out`) ; `Alpha(t)` `1,0` (`4,10–4,55 s`) → `0,0` (`4,90 s`).
+
+5. **`NE_04_OndeSol`, `NE_06_SpeedLines` & Post-Process (Couches 4 & 6 — Onde au sol, flou radial & caméra)**
+   - **Spawn / Composants** : `NE_04` : `Spawn Burst = 1` (`4,05 s`, `Lifetime = 0,30 s`, disque `Custom Facing Z-Up` de Ø `330 → 1100 cm` `[supposé]`, `#00A0E4 / #6A8DF7`) ; `PostProcessMaterial` (`Radial Blur` centré sur l'impact de `4,10` à `4,30 s` + masque `NE_06` de `16` lignes de vitesse bleues aux 4 coins sur `4,15–4,30 s`) + `Niagara Light Renderer` (`Radius = 1400 cm`) + `CameraShake` sec à `4,00 s`.
 
 ---
 
 ## 8. Critères de réussite
+
+> **Vérification du rendu** : contrôler uniquement les captures PNG générées dans `rendus/` et les paramètres documentés dans `parametres.md` (ne pas ouvrir les fichiers `.uasset`).
 
 1. **Périmètre holographique lisible et color-coded** : le ruban carré défilant est net en cyan (`1100 ms`), vire clairement au violet (`2650 ms`) puis au rouge vif avec son réticule central et son laser droit (`3200 ms`).
 2. **Silence avant l'impact (`3800–3900 ms`)** : le laser rouge s'éteint nettement avant que le projectile cyan ne touche le centre.

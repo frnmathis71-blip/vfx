@@ -9,8 +9,9 @@
 - **Résolution source** : `1110 × 576 px` (`H = 576 px`, `W = 1110 px`) `[mesuré]`.
 - **Cadence d'origine** : `25 images/s` (`40 ms/frame`) `[mesuré]`.
 - **Cadence d'extraction** : `25 images/s` (cadence native intégrale ; supérieure au minimum de `15 images/s`) `[mesuré]`.
-- **Repère d'échelle (personnage)** :
-  - `H_perso = 72 px` (`12,5 % H`) au repos (`f375`) et `H_perso = 70 px` (`12,2 % H`) pendant l'AoE finale (`f489`) `[mesuré]` — échelle quasi constante, la caméra effectuant principalement un panoramique vers la droite pour centrer le sceau.
+- **Repère d'échelle (personnage = `180 cm`)** :
+  - `H_perso = 72 px` (`12,5 % H`) au repos (`f375`) et `H_perso = 70 px` (`12,2 % H`) pendant l'AoE finale (`f489`) `[mesuré]` → échelle constante `1 px ≈ 2,54 cm` `[estimé]` (panoramique caméra vers la droite sans dézoom).
+  - **Cotes clés converties en `cm`** `[estimé]` : anneau de poussière aspiration `735 cm` ; arc d'épée vertical hauteur `585 cm` ; brûlure de lancement `355 × 150 cm` ; onde en croissant `465 × 420 cm` (parcours `610 cm`) ; pilier céleste cœur `180 cm` / halo `330 cm` / éclatement au pied `1065 cm` ; sceau runique géométrie solide diamètre `780 cm` (avec halo `1615 cm`) ; lances lumineuses ascendantes épaisseur `8–25 cm` × longueur `305–965 cm`.
 - **Images de référence** (`reference/`) : `0000ms.png`, `0400ms.png`, `1280ms.png`, `2320ms.png`, `2760ms.png`, `3080ms.png`, `3680ms.png`, `4400ms.png`, `5640ms.png`, `6960ms.png`.
 
 ---
@@ -117,31 +118,54 @@ Compétence ultime sacrée/céleste en quatre mouvements : une aspiration radial
 
 ---
 
-## 7. Recette (Unreal Engine — Niagara, Materials, Post-Process, Decals)
+## 7. Recette (Unreal Engine 5.8 — Niagara, un émetteur par couche)
 
-1. **Sceau runique double état (Deferred Decal ou Mesh plan Niagara, `3,92–7,60 s`)**
-   - Créer une texture haute résolution (2048²) d'astrolabe octogonal (cercles concentriques, 8 médaillons périphériques, anneau oblique) avec deux canaux : `R` = silhouette complète (pour la base sombre), `G` = masque des gravures lumineuses, `B` = masque de bruit cellulaire d'érosion.
-   - Matériau `Translucent` / `Deferred Decal` : `BaseColor = #000000`, `Opacity = R * Smoothstep(ErosionParam, B)` (`7,24–7,60 s`), `Emissive = G * Color(#F7C092 -> #FFFFFF) * EmissiveIntensityCurve` (`10,0` de `3,92` à `6,00 s`, puis chute à `0,0` à `6,72 s`).
-   - Ajouter un 2e plan superposé en `Additive` pour les cercles intérieurs en rotation lente (`15°/s`) et le halo doré.
+Système unique `NS_JugementCelesteDore` (`Duration = 7,60 s`, échelle `H_perso = 180 cm`, cible décalée à `X = +610 cm` `[estimé]`). Émetteurs classés par ordre d'importance :
 
-2. **Fontaine de lances lumineuses (`3,92–6,84 s`)**
-   - Émetteur Niagara `Sprite Renderer` avec `Alignment = Velocity Aligned`, `Spawn Rate = 55/s`, `Shape Location = Cylinder/Ring` calé sur le rayon du sceau (`~150 cm`), `Add Velocity in Cone` vers `+Z` (angle demi-cône `35°`, vitesse `600–1200`), `Scale Sprite Size by Speed` très allongé (`X = 0,08`, `Y = 3,5`).
-   - Second petit émetteur de micro-étincelles rondes (`15/s`) dont `15 %` prennent la teinte bleu-froid `#6C7EAA` pour reproduire le scintillement céleste.
+1. **`NE_02_SceauRunique` (Couche 2 — Sceau astrolabe double état or → encre noire, `3,92–7,60 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 3,92 s` (base double état + plan anneaux rotatifs) + `Spawn Burst = 1` à `t = 2,32 s` (brûlure de lancement `355 × 150 cm` à `X = 0 cm`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 3,68 s`, `Size = 780 × 780 cm` solide / `1200 cm` halo `[estimé]`), `Sprite Rotation Rate = 15°/s` sur les cercles internes, `Dynamic Material Parameters` (`EmissivePower`, `InkErosion`).
+   - **Renderer** : `Decal Renderer` (UE 5.8) + `Sprite Renderer` (`Custom Facing Z-Up` pour l'anneau doré rotatif).
+   - **Matériau** : `M_RunicSealDual` (`Deferred Decal`/`Translucent`, texture 2048² canaux `R`=silhouette octogonale + anneau oblique, `G`=glyphes dorés, `B`=bruit érosion ; `BaseColor = #000000`, `Opacity = R * Smoothstep(InkErosion, B)`, `Emissive = G * #F7C092 * EmissivePower`).
+   - **Courbes** : `Scale(t)` `0,30 → 1,0` (`3,92–4,08 s`, `ease-out`) ; `EmissivePower(t)` `10,0` (`3,92–6,00 s`) → `0,0` (`6,72 s`, `ease-in`, révélant l'encre noire `#000000`) ; `InkErosion(t)` `0,0` (`3,92–7,24 s`) → `1,0` (`7,60 s`, `linéaire`).
 
-3. **Pilier céleste et faisceaux convergents (`3,00–3,88 s`)**
-   - `6–8` rubans/cylindres fins inclinés convergeant vers la cible (`3,00–3,60 s`) avec `Scale Width` décroissant vers le foyer.
-   - À `3,68 s`, activer `2` cylindres verticaux coaxiaux (`Additive`) : cœur `#FFFFFF` + enveloppe Fresnel dont la couleur passe par courbe de `#B0DAEA` (`3,68 s`) à `#F7C092` (`3,76 s`), couplés à un burst radial de `25` traits dorés au pied du pilier.
+2. **`NE_06_FontaineLances` (Couche 6 — Lances lumineuses ascendantes & micro-étincelles, `3,92–6,84 s`)**
+   - **Spawn** : `Spawn Rate = 55/s` (`3,92–6,20 s`, lances dorées) + `Spawn Rate = 18/s` (`3,92–6,60 s`, étincelles rondes).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,45–0,65 s`), `Shape Location` (Cylinder rayon `390 cm`, hauteur `20 cm` `[estimé]`), `Add Velocity in Cone` (`Axis = +Z`, `ConeAngle = 35°`, `Speed = 1200–2400 cm/s`), `Scale Sprite Size by Speed` (`Width = 12–25 cm`, `Length = 305–965 cm` `[estimé]`), `Scale Color`.
+   - **Renderer** : `Sprite Renderer` (`Alignment = Velocity Aligned` pour les lances ; `Facing Camera` pour les étincelles).
+   - **Matériau** : `M_GoldSpear` (`Additive`, pointe effilée `#FFFFFF → #F7C092 → #E3D4A6`, HDR `×6`) ; `M_CelestialSpark` (`Additive`, 85 % or `#F7C092`, 15 % accent bleu `#6C7EAA`).
+   - **Courbes** : `SpawnScale(t)` `1,0` (`3,92–5,80 s`) → `0,0` (`6,60 s`, `ease-out`) ; `Alpha(Age)` `0 → 1` (`0–0,15`) → `0` (`1,0`).
 
-4. **Aspiration radiale dorée et post-process sombre (`0,00–1,44 s`)**
-   - Mesh cône/disque centré sur le personnage (UV polaires) avec texture de bruit liquide étiré en `Panner` centripète rapide (`Speed V = +2,5`), shader bicolore combinant un masque sombre `Translucent` (`#281E1E`) et des crêtes spéculaires dorées (`#E3D4A6` / `#FFFFFF`) ; + anneau de poussière `Translucent` au sol + sprite croix horizontale à `1,28 s`.
-   - `PostProcessVolume` (ou `Blendable`) abaissant `Auto Exposure Bias` de `-0,5 à -0,8 EV` `[estimé]` sur `0,00–1,60 s` et `3,52–6,64 s`.
+3. **`NE_05_PilierEtFaisceaux` (Couche 5 — Convergence céleste & pilier bleu→or, `3,00–3,88 s`)**
+   - **Spawn** : `Spawn Burst = 7` (faisceaux convergents à `t = 3,00 s`) + `Spawn Burst = 2` (cylindres pilier coaxial à `t = 3,68 s`) + `Spawn Burst = 28` (éclatement radial au pied à `t = 3,68 s`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,60 s` faisceaux ; `0,20 s` pilier), `Scale Mesh Size` (pilier cœur Ø `180 cm` / halo Ø `330 cm` × hauteur `2000 cm` ; éclatement pied Ø `1065 cm` `[estimé]`), `Scale Color`.
+   - **Renderer** : `Mesh Renderer` (`SM_BeamCylinder` ×2) + `Ribbon Renderer` (`7` faisceaux largeur `25–60 cm`) + `Sprite Renderer` (`Velocity Aligned` éclatement pied).
+   - **Matériau** : `M_SkyPillar` (`Additive`, `Fresnel` périphérique piloté par courbe couleur, cœur `#FFFFFF` HDR `×12`).
+   - **Courbes** : `PillarColor(t)` : `#B0DAEA` (`3,68 s`, bleu glacé) → `#F7C092` (`3,76 s`, or royal) ; `PillarWidth(t)` : `1,0` (`3,68 s`) → `0,15` (`3,88 s`, `ease-out`).
 
-5. **Arc vertical et onde en croissant (`2,16–2,96 s`)**
-   - Mesh ruban d'arc 270° (`Additive`, `#DFA986`) + mesh dôme parabolique avancé par `Timeline` sur `0,64 s` en `ease-out`, portant un émetteur suiveur de fumée douce (`Translucent`) et un `Deferred Decal` de fissure dorée au point de départ.
+4. **`NE_03_AspirationRadiale` (Couche 3 — Rubans d'aspiration, poussière & flash horizontal, `0,00–1,44 s`)**
+   - **Spawn** : `Spawn Burst = 1` à `t = 0,00 s` (`InflowDome` + `DustRing`) + `Spawn Burst = 1` à `t = 1,24 s` (`HorizFlare`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 1,30 s` / `1,40 s` / `0,18 s`), `Scale Mesh/Sprite Size` (dôme Ø `2400 cm`, anneau poussière Ø `735 cm`, croix horizontale `1800 × 260 cm` `[estimé]`), `Dynamic Material Parameters` (`PanV = +2,5`).
+   - **Renderer** : `Mesh Renderer` (`SM_RadialInflowCone`) + `Sprite Renderer` (`Custom Facing Z-Up` anneau ; `Facing Camera` croix).
+   - **Matériau** : `M_GoldInflow` (`Translucent` + `Additive` bicolore, creux `#281E1E`, crêtes métalliques `#E3D4A6` / `#FFFFFF`), `M_DustRing` (`Translucent`, opacité `0,40`).
+   - **Courbes** : `InflowAlpha(t)` `0 → 1` (`0,08 s`), maintien jusqu'à `1,20 s`, coupure sur le flash `1,28 s`.
+
+5. **`NE_04_ArcEtOndeCroissant` (Couche 4 — Slash vertical & onde mobile au sol, `2,16–2,96 s`)**
+   - **Spawn** : `Spawn Burst = 1` arc vertical (`2,16 s`), `Spawn Burst = 1` onde croissant (`2,32 s`), `Spawn Rate = 35/s` fumée/étincelles suiveuses (`2,32–2,96 s`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,40 s` arc ; `0,64 s` onde), `Linear Velocity` (`X = +950 cm/s`, `Drag = 1,2` pour parcourir `610 cm` `[estimé]`), `Scale Mesh Size` (arc hauteur `585 cm` ; onde `240 → 465 cm` `[estimé]`).
+   - **Renderer** : `Mesh Renderer` (`SM_SlashArc270`, `SM_CrescentDome`) + `Sprite Renderer` (sillage fumée & étincelles).
+   - **Matériau** : `M_GoldCrescent` (`Additive`, `#FDE5BF` / `#FFFFFA`), `M_SlashRibbon` (`Additive`, `#DFA986`).
+   - **Courbes** : `CrescentScale(t)` `0,50 → 1,0` (`ease-out`) ; `VelocityX` décélérée jusqu'à arrêt à `X = 610 cm` (`2,96 s`).
+
+6. **`NE_01_AmbiancePostProcess` (Couche 1 — Assombrissement arène & caméra)**
+   - **Composants UE 5.8** : `PostProcessVolume` (`Auto Exposure Bias = -0,6 EV` `[estimé]`, teinte vignette `#281E1E`) + `Niagara Light Renderer` (`Radius = 2200 cm`, `#F7C092`) + `CameraShake` à `2,24 s` et `3,68 s`.
+   - **Courbes** : `ExposureOffset(t)` : `0,00 s → -0,6`, `1,44 s → -0,8`, `2,30 s → -0,1`, `3,60 s → -0,7`, `6,64 s → 0,0` (`ease-in-out`).
 
 ---
 
 ## 8. Critères de réussite
+
+> **Vérification du rendu** : contrôler uniquement les captures PNG générées dans `rendus/` et les paramètres documentés dans `parametres.md` (ne pas ouvrir les fichiers `.uasset`).
 
 1. **Aspiration 360° contrastée** : à `400 ms`, des filaments or-métallique convergent de tous les bords vers le personnage cerclé d'un anneau de poussière, sur un fond visiblement assombri.
 2. **Onde en croissant lisible avec sillage** : à `2760 ms`, l'onde dorée bombée (`~29 % H`) progresse vers la droite en laissant derrière elle une brûlure fissurée au départ et une traînée de fumée lumineuse.

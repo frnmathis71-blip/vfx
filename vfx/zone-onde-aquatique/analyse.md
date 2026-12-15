@@ -9,8 +9,9 @@
 - **Résolution source** : `1110 × 576 px` (`H = 576 px`, `W = 1110 px`) `[mesuré]`.
 - **Cadence d'origine** : `25 images/s` (`40 ms/frame`) `[mesuré]`.
 - **Cadence d'extraction** : `25 images/s` (cadence native intégrale ; supérieure au minimum de `15 images/s`) `[mesuré]`.
-- **Repère d'échelle (personnage)** :
-  - Caméra totalement fixe sur tout le passage ; hauteur personnage `H_perso = 48–52 px` (`~8,5 % H`, partie lumineuse mesurée `38 px` à `f714` `[mesuré]`, silhouette complète avec jambes `~50 px` `[estimé]`).
+- **Repère d'échelle (personnage = `180 cm`)** :
+  - Caméra totalement fixe sur tout le passage ; hauteur personnage `H_perso ≈ 50 px` (`~8,5 % H`, partie lumineuse mesurée `38 px` à `f714` `[mesuré]`, silhouette complète avec jambes `~50 px` `[estimé]`) → `1 px ≈ 3,60 cm` `[estimé]`.
+  - **Cotes clés converties en `cm`** `[estimé]` : bassin miroir & portée musicale circulaire diamètre `1190 cm` (rayon `595 cm`) ; hauteur vague de la portée sur pulsation `+250 à +325 cm` ; colonne d'élévation largeur `100 cm` ; orbe clé de sol diamètre `520 cm` en élévation (sommet à `~880 cm` au-dessus du bassin) puis `340 cm` posée au centre ; pilier de plongée largeur `790 cm` ; rai prismatique `110 × 755 cm` ; notes flottantes `29–58 cm`.
 - **Images de référence** (`reference/`) : `0000ms.png`, `0320ms.png`, `0960ms.png`, `1440ms.png`, `1520ms.png`, `1680ms.png`, `1840ms.png`, `2320ms.png`, `4960ms.png`.
 
 ---
@@ -109,32 +110,50 @@ Zone d'effet aquatique et musicale ultra-élégante : un bassin circulaire en ve
 
 ---
 
-## 7. Recette (Unreal Engine — Niagara, Materials)
+## 7. Recette (Unreal Engine 5.8 — Niagara, un émetteur par couche)
 
-1. **Bassin liquide miroir & Portée musicale ondulante (`0,08–5,36 s`)**
-   - *Bassin* : mesh anneau UV polaires au sol, matériau `Translucent` utilisant une `Normal Map` d'ondes concentriques en `Panner` radial + `MatCap` (ou `ReflectionVector` sur cubemap sombre à forts points blancs) + `BaseColor = #262623` et `Fresnel` `#658DC2 → #FFFFFF`.
-   - *Portée musicale* : mesh cylindre ouvert sans couvercle entourant le bassin ; texture alpha de `5` fines lignes horizontales nettes (`Additive` / `Translucent`). Dans le `Vertex Shader` (`World Position Offset`), déplacer `Z` de `sin(Angle * 4 + Time * 6) * WaveAmplitude * (1 - V)` où `WaveAmplitude` est pilotée par une courbe à 4 pics calés à `1,68 s`, `2,68 s`, `3,68 s`, `4,72 s`.
+Système unique `NS_ZoneOndeAquatique` (`Duration = 5,36 s`, échelle `H_perso = 180 cm`, centre bassin `Z = 0 cm`). Émetteurs classés par ordre d'importance :
 
-2. **Orbe bulle de savon + Clé de sol (`0,56–4,80 s`)**
-   - Mesh sphère `Translucent` avec `BaseColor = #262623`, `Fresnel` (Exponent `3,0`) multiplié par un `Thin Film / Iridescence LUT` subtil (`#8AB5FF` / rose / or pâle) et fort spéculaire blanc.
-   - Placer à l'intérieur un sprite `Facing Camera` portant la clé de sol `#FFFFFF` (HDR `×3`) + un émetteur Niagara d'orbite de `8` micro-notes (`Vortex/Orbital Velocity`) et un émetteur de `8–10` notes ascendantes (`Velocity Z = +60`).
-   - Animer la hauteur `Z` de l'orbe par courbe : montée `ease-out` (`0,56–1,44 s`), chute quasi instantanée (`1,52 s`), flottement sinusoïdal lent (`1,60–4,76 s`).
+1. **`NE_02_PorteeMusicale` (Couche 2 — Couronne portée 5 lignes ondulante, `0,24–5,24 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 0,24 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 5,00 s`), `Scale Mesh Size` (cylindre ouvert Ø `1190 cm` `[estimé]`, hauteur repos `45 cm`), `Update Mesh Orientation` (`Rotation Rate Z = 30°/s`), `Dynamic Material Parameters` (`WaveAmplitude`, `LineAlpha`).
+   - **Renderer** : `Mesh Renderer` (`SM_OpenCylinder_Subdiv64`).
+   - **Matériau** : `M_MusicStaffWave` (`Additive`/`Translucent`, texture `5` fines lignes blanches `#FFFFFF` + halo `#8AB9F1` ; `World Position Offset Z = sin(Angle * 4 + Time * 6) * WaveAmplitude * (1 - V)` jusqu'à `+290 cm` `[estimé]`).
+   - **Courbes** : `WaveAmplitude(t)` : `4` impulsions (`0 → 290 cm` en `0,16 s` `ease-out`, retour `0` en `0,32 s`) centrées à `1,68 s`, `2,68 s`, `3,68 s` et `4,72 s`.
 
-3. **Colonne d'élévation & Pilier de plongée (`0,56–1,56 s`)**
-   - Cylindre fin `Additive` (`#8AB5FF` / `#FFFFFF`) entouré d'un mesh ruban hélicoïdal translucide (`0,56–1,44 s`), puis à `1,52 s` activation pendant `0,08 s` d'un cylindre vertical large à texture de `4` bandes lumineuses verticales (`#94C4F9` / `#FFFFFF`).
+2. **`NE_01_BassinMiroir` (Couche 1 — Anneau eau/verre sombre au sol, `0,08–5,36 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 0,08 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 5,28 s`), `Scale Mesh Size` (Ø `1190 cm` `[estimé]`), `Dynamic Material Parameters` (`WaterErosion`).
+   - **Renderer** : `Mesh Renderer` (`SM_WaterRingDisk` à `Z = 2 cm`).
+   - **Matériau** : `M_DarkMirrorWater` (`Translucent`, `BaseColor = #262623`, `Normal Map` d'ondes concentriques en `Panner` radial + `MatCap` à forts spéculaires `#FFFFFF` + `Fresnel` `#658DC2`, opacité `0,80`).
+   - **Courbes** : `Scale(t)` `0 → 1,0` (`0,08–0,40 s`, `ease-out`) ; `WaterErosion(t)` `0,0` (`0,08–5,04 s`) → `1,0` (`5,36 s`, `ease-in` en gouttelettes).
 
-4. **Système des 4 pulsations d'écume cyan (`1,60–5,12 s`)**
-   - Dans Niagara, configurer un `Spawn Burst Instantaneous` en boucle de `4` cycles espacés de `1,00 s` (départ `1,60 s`) déclenchant à chaque tick :
-     - un disque d'écume radiale (`Additive`, texture de caustiques/écume cellulaire qui s'expanse de `20 % → 100 %` en `0,40 s`, couleur `#FFFFFF → #2B7CF7 → #8AB9F1`) ;
-     - une couronne de nappes liquides `Translucent` spéculaires qui s'ouvrent jusqu'à la portée et retombent ;
-     - au 4e tick (`4,64 s`), déclencher la disparition de l'orbe et l'érosion en gouttelettes du bassin (`5,04–5,36 s`).
+3. **`NE_05_OrbeCleDeSol` (Couche 5 — Orbe bulle de savon, clé de sol & notes flottantes, `0,56–4,80 s`)**
+   - **Spawn** : `Spawn Burst = 1` (orbe + sprite clé de sol) à `t = 0,56 s` ; `Spawn Burst = 8` (micro-notes en orbite) à `t = 0,80 s` ; `Spawn Rate = 8/s` (notes ascendantes `0,60–4,60 s`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 4,24 s` orbe ; `1,0 s` notes), `Scale Mesh Size` (Ø `520 cm` en élévation → `340 cm` dans le bassin `[estimé]`), `Position Offset Z` animé par courbe (`0 → 880 cm` puis plongée à `170 cm` `[estimé]`), `Vortex Force` sur les micro-notes, `Linear Velocity Z = +180 cm/s` sur les notes montantes (`29–58 cm`).
+   - **Renderer** : `Mesh Renderer` (`SM_Sphere` bulle) + `Sprite Renderer` (`Facing Camera` pour la clé de sol `#FFFFFF` et les notes `♪`/`♫`).
+   - **Matériau** : `M_SoapOrb` (`Translucent`, `#262623`, `Fresnel Exp = 3,0` × `ThinFilm Iridescence` `#8AB5FF` / rose / or pâle + spéculaire `#FFFFFF`), `M_TrebleClef` (`Additive`, `#FFFFFF` HDR `×3`).
+   - **Courbes** : `OrbZ(t)` : `0,56 s → 100 cm`, `1,44 s → 880 cm` (`ease-out`), `1,52 s → 170 cm` (`step`), flottement `±15 cm` (`1,60–4,76 s`) ; `OrbAlpha(t)` coupée à `4,80 s`.
 
-5. **Rai prismatique vertical (`0,40–4,60 s`)**
-   - Simple plan vertical (`Sprite` / `Mesh`) posé sur le bord arrière du bassin en `Additive` (`opacité 25 %`), dégradé vertical doux + texture de spectre arc-en-ciel horizontal très subtil.
+4. **`NE_06_PulsationsEcumeCyan` (Couche 6 — 4 cycles rythmiques d'écume & vagues, `1,60–5,12 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` (disque écume) + `Spawn Burst = 16` (nappes/gouttes) en boucle `Loop Count = 4`, `Loop Duration = 1,00 s`, `Emitter Start Delay = 1,60 s`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,44 s`), `Scale Sprite/Mesh Size` (`240 → 1190 cm` `[estimé]`), `Scale Color`, `Add Velocity` radiale `1500 cm/s` + `Gravity = -600 cm/s²` sur les gouttelettes.
+   - **Renderer** : `Sprite Renderer` (`Custom Facing Z-Up` écume) + `Mesh Renderer` (couronne de nappes liquides).
+   - **Matériau** : `M_CyanFoamBurst` (`Additive`, caustiques cellulaires `#FFFFFF → #2B7CF7 → #8AB9F1`), `M_LiquidSplash` (`Translucent`, spéculaires `#FFFFFF` / `#8AB9F1`).
+   - **Courbes** : `BurstScale(Age)` `0,20 → 1,0` (`ease-out`) ; `BurstAlpha(Age)` `0 → 1` (`0,15`) → `0` (`1,0`).
+
+5. **`NE_03_ColonneEtPilier` & `NE_04_RaiPrismatique` (Couches 3 & 4 — Colonne, pilier strié & rai arc-en-ciel)**
+   - **Spawn** : `NE_03_Col` : `Spawn Burst = 1` (`0,56 s`, `Lifetime = 0,88 s`, cylindre Ø `100 cm` + ruban hélicoïdal) ; `NE_03_Slam` : `Spawn Burst = 1` (`1,52 s`, `Lifetime = 0,08 s`, cylindre strié 4 bandes Ø `790 cm` × hauteur `1600 cm` `[estimé]`) ; `NE_04` : `Spawn Burst = 1` (`0,40 s`, `Lifetime = 4,20 s`, plan `110 × 755 cm` au bord arrière `[estimé]`).
+   - **Modules** : `Dynamic Material Parameters` (`PanV = +3,0` colonne ; `-8,0` pilier), `Scale Color`.
+   - **Renderer** : `Mesh Renderer` (`SM_Column`, `SM_HelixRibbon`, `SM_StripedPillar`) + `Sprite Renderer` (`Facing Y-Locked` pour le rai prismatique).
+   - **Matériau** : `M_WaterBeam` (`Additive`, `#FFFFFF` / `#8AB5FF` / `#94C4F9`), `M_PrismShaft` (`Additive`, spectre pastel doux, opacité `0,25`).
+   - **Courbes** : `SlamAlpha(t)` pic `1,0` à `1,52 s`, `0,0` à `1,60 s` ; `PrismAlpha(t)` fade-in/out très doux (`0,40–4,60 s`).
 
 ---
 
 ## 8. Critères de réussite
+
+> **Vérification du rendu** : contrôler uniquement les captures PNG générées dans `rendus/` et les paramètres documentés dans `parametres.md` (ne pas ouvrir les fichiers `.uasset`).
 
 1. **Portée musicale lisible et animée** : sur une capture de pulsation (`1840 ms`), les 5 lignes parallèles de la portée circulaire sont clairement discernables et forment des vagues sinusoïdales en relief au-dessus du bassin.
 2. **Clé de sol nette dans l'orbe miroir** : sur une capture calme (`2320 ms`), l'orbe central sombre présente un bord Fresnel irisé et renferme une clé de sol blanche parfaitement lisible entourée de petites notes.

@@ -9,9 +9,11 @@
 - **Résolution source** : `1110 × 576 px` (`H = 576 px`, `W = 1110 px`) `[mesuré]`.
 - **Cadence d'origine** : `25 images/s` (`40 ms` par image) `[mesuré]`.
 - **Cadence d'extraction** : `25 images/s` (cadence native intégrale, 174 images inspectées ; supérieure au minimum requis de `15 images/s`) `[mesuré]`.
-- **Repère d'échelle (personnage)** :
-  - Avant dézoom (`-440 ms` à `1200 ms`) : hauteur personnage `H_perso = 73 px`, soit `12,7 % H` `[mesuré]`.
-  - Après dézoom/recul (`3480 ms` à `6040 ms`) : hauteur personnage `H_perso = 56 px` (`53–59 px`), soit `9,7 % H` `[mesuré]`.
+- **Repère d'échelle (personnage = `180 cm`)** :
+  - Avant dézoom (`-440 ms` à `1200 ms`) : `H_perso = 73 px` (`12,7 % H`) `[mesuré]` → `1 px ≈ 2,47 cm` `[estimé]`.
+  - Phase rayon bleu (`1240–2600 ms`) : `H_perso ≈ 64 px` `[estimé]` → `1 px ≈ 2,81 cm` `[estimé]`.
+  - Après dézoom/recul (`3480 ms` à `6040 ms`) : `H_perso = 56 px` (`53–59 px`, `9,7 % H`) `[mesuré]` → `1 px ≈ 3,21 cm` `[estimé]`.
+  - **Cotes clés converties en `cm`** `[estimé]` : orbe de charge cœur `140 cm` / anneau `195 cm` / sphère externe `515 cm` ; rayon bleu longueur `2070 cm`, diamètre solide `340 cm` (tube interne `225 cm`, cœur `80 cm`, pétales bouche `560 cm`, pointe `420 cm`) ; sphère transition `520 cm` / halo irisé `970 cm` / croix `920–1470 cm` ; *impact frame* `> 1800 cm` ; méga rayon solaire longueur `3040 cm`, diamètre solide `540–580 cm` (gaine `385 cm`, cœur `115–155 cm`, veine sombre `13–32 cm`, pétales bouche `835 cm`, pointe `610 cm`) ; tranchée magma `2390 × 480 cm` ; anneau de recul rayon `290 → 1280 cm`.
   - Axe de tir à l'écran : de bas-gauche vers haut-droite, incliné à `+23° à +25°` au-dessus de l'horizontale `[mesuré]`.
 - **Images de référence** (`reference/`) : `0000ms.png`, `0520ms.png`, `1240ms.png`, `1840ms.png`, `2760ms.png`, `3120ms.png`, `3520ms.png`, `3800ms.png`, `4160ms.png`, `4920ms.png`, `5240ms.png`, `5640ms.png`.
 
@@ -212,45 +214,71 @@ Compétence ultime de faisceau énergétique en deux actes continus : le personn
 
 ---
 
-## 7. Recette (Unreal Engine — Niagara, Materials, Post-Process, Decals)
+## 7. Recette (Unreal Engine 5.8 — Niagara, un émetteur par couche)
 
-Étapes ordonnées par impact visuel décroissant :
+Système unique `NS_DoubleLaserSolaire` (`Duration = 6,04 s`, échelle `H_perso = 180 cm`, axe tir `+X`, origine bouche à `Z = 110 cm` `[estimé]`). Émetteurs classés par ordre d'importance :
 
-1. **Architecture des 2 faisceaux principaux (Meshes cylindriques + Niagara System)**
-   - Créer un mesh cylindre ouvert aux extrémités (UV cylindriques propres de `0` à `1` sur la longueur, plus un léger arrondi hémisphérique côté bouche) instancié en **3 couches coaxiales** dans un `Niagara System` (`NS_DoubleLaserBeam`) :
-     - *Couche interne (Cœur)* : `Additive`, émissif HDR (`×6 à ×10`), bruit filandreux en `Panner` rapide (`Speed U = -4,0`).
-     - *Couche intermédiaire (Plasma)* : `Additive`, masque de bruit turbulent multi-octaves + `Dynamic Parameter` pour piloter l'érosion et le rétrécissement en fin de phase (`2600–2960 ms` et `4920–5160 ms`).
-     - *Couche externe (Enveloppe Fresnel)* : `Translucent` (ou `AlphaComposite`), `Fresnel` (Exponent `2,5–3,5`) colorant fortement les bords (`#456EB7` en Phase 1 ; interpolation `#6B74DB ↔ #DC7D6F` pilotée par courbe/sinusoïde en Phase 2) tout en gardant le centre semi-transparent pour laisser passer le cœur.
-   - Ajouter un **4e mesh/ruban interne** sur le méga rayon en mode `Translucent` utilisant une texture de fissure/éclair noire (`#533518` → `#180E0C`) avec `UV Panner` rapide et distorsion UV pour la veine sombre de contraste.
-   - Ajouter les **pétales de bouche** (mesh de corolle conique évasée vers l'arrière avec texture de flammes effilées en `Panner`) et la **pointe étoilée** (mesh/sprites radiaux orientés caméra au point d'impact distal).
+1. **`NE_07_RayonBleu` (Couche 7 — Faisceau plasma bleu, `1,24–2,96 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 1,24 s` par sous-émetteur coaxial (`Core`, `MidPlasma`, `OuterFresnel`, `MuzzlePetals`, `TipStar`) + `Spawn Rate = 12/s` (`1,24–2,60 s`) pour `SideArcs`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 1,72 s` pour les tubes ; `0,18 s` pour les arcs), `Scale Mesh Size` (cylindre longueur `2070 cm`, diamètres `80 cm` cœur / `225 cm` mid / `340 cm` externe `[estimé]`), `Dynamic Material Parameters` (`PanSpeed = -4,0`, `Erosion`), `Scale Color`, `Curl Noise Force` (`Strength = 120`) sur les arcs latéraux.
+   - **Renderer** : `Mesh Renderer` (`SM_BeamCylinder` à capot bouche arrondi ; `SM_MuzzleCorolla` Ø `560 cm`) + `Sprite Renderer` (`TipStar` Ø `420 cm` à `X = 2070 cm`) + `Ribbon Renderer` (`SideArcs`, `Width = 25–45 cm`).
+   - **Matériau** : `M_BeamCore` (`Additive`, HDR `×8`, `#F2FCFF`) ; `M_BeamPlasma` (`Additive`, bruit multi-octaves `Panner`, `#7BD7FD → #C7FBFF`) ; `M_BeamFresnel` (`Translucent`/`AlphaComposite`, `Fresnel Exp = 3,0`, `#456EB7 → #6AA2F1`).
+   - **Courbes** : `WidthScale(t)` : `1,24 s → 0`, `1,28 s → 1,0` (`step/ease-out`), `2,60 s → 1,0`, `2,96 s → 0` (`ease-in`) ; `Opacity(t)` : `1,0` (`1,28–2,60 s`) → `0` (`2,96 s`).
 
-2. **Séquence temporelle, transition étoile et *Impact Frame* (Sequencer ou Timeline Niagara)**
-   - Caler tous les émetteurs sur une chronologie unique de `6,04 s` (`0,00 s` = début charge bleue) :
-     - `0,00–1,20 s` : émetteur sphère de charge (`Fresnel` + anneau net + filets en orbite `Vortex Force`).
-     - `1,24–2,96 s` : activation Rayon Bleu (`Scale Width` : `0 → 1` en `0,04 s`, maintien jusqu'à `2,60 s`, puis courbe `ease-in` vers `0` à `2,96 s`).
-     - `2,60–3,48 s` : émetteur Transition (sphère Fresnel dorée + sprite croix 4 branches orienté écran + sprite double croissant avec texture pré-séparée en canaux R/G/B décalés pour l'irisation ; courbe de couleur passant de `#F6E0B6` à `#EEF5FF` à `3,12 s`, puis échelle `1 → 0,05` entre `3,12 s` et `3,40 s` pour créer le silence visuel `3,40–3,48 s`).
-     - `3,52–3,68 s` : émetteur *Impact Frame* : mesh disque/hémisphère centré sur la bouche en matériau `Masked`/`Translucent` **noir pur** (`#0A0000`, texture radiale coups de pinceau érodée rapidement de `0` à `1` sur `0,16 s`) superposé à un flash `Additive` crème/lavande (`#FEF7A7` → `#EADFFE`).
-     - `3,52–5,16 s` : activation Méga Rayon Solaire (échelle largeur `1,5×` et longueur `1,27×` par rapport au Rayon Bleu).
+2. **`NE_10_MegaRayonSolaire` (Couche 10 — Méga faisceau pulsant & veine sombre, `3,52–5,16 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 3,52 s` par sous-émetteur (`Core`, `MidFlame`, `OuterChromFresnel`, `DarkInkVein`, `MuzzleFlare`, `TipSolarStar`) + `Spawn Rate = 6/s` (`4,20–4,95 s`) pour `SubLightning`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 1,64 s`), `Scale Mesh Size` (longueur `3040 cm`, diamètres `135 cm` cœur / `385 cm` gaine / `560 cm` enveloppe externe `[estimé]`), `Dynamic Material Parameters` (`PanSpeed = -5,5`, `PulseMix`, `VeinWidth = 13–32 cm`), `Scale Color`.
+   - **Renderer** : `Mesh Renderer` (`SM_BeamCylinder` ×4 coaxiaux ; `SM_MuzzleCorolla` Ø `835 cm`) + `Sprite Renderer` (`TipSolarStar` Ø `610 cm` à `X = 3040 cm` ; flare horizontal `1120 × 60 cm`) + `Ribbon Renderer` (`SubLightning`, `Width = 35 cm`, `#F2E1FF` / `#6976DC`).
+   - **Matériau** : `M_MegaOuter` (`Translucent`, `Fresnel Exp = 2,8`, `Lerp(#DC7D6F, #6B74DB, PulseMix)`), `M_DarkInkVein` (`Translucent`, alpha blend, fissure noire `#533518 → #180E0C`, `UV Distortion`), `M_MegaCore` (`Additive`, HDR `×12`, `#FDFBF7`).
+   - **Courbes** : `PulseMix(t)` pics bleu-violet (`1,0`) à `4,14 s` et `4,72 s`, retour ambre (`0,0`) entre-temps et à `4,92 s` ; `WidthScale(t)` : `3,52 s → 1,05`, oscillation `±12 %` (`3,96–4,88 s`), `4,92 s → 0,45`, `5,16 s → 0` (`ease-in`).
 
-3. **Distorsion plein écran, Post-Process, Lumières et Caméra**
-   - **Réfraction** : créer une sphère/disque `Translucent` (`Opacity = 0`, `Refraction` branchée sur un `Lerp(1.0, 1.05, RadialMask * WaveNormal)`) qui s'étend à travers le champ de caméra à `1,24 s` et `3,52 s` (durée `0,16 s`).
-   - **Voile cosmique (`3,64–3,96 s`)** : `Post-Process Material` ou quad attaché caméra en `Additive` (dégradé lavande `#AFA6CD` / or `#BA9A88` + texture d'étoiles fines) modulé par une courbe d'intensité.
-   - **Post-Process Bloom** : `Bloom Method = Standard` (ou `Convolution` légère), `Intensity = 0,8–1,2`, `Threshold = 1,0` `[supposé]` pour faire rayonner les cœurs HDR sans griser le fond.
-   - **Lumières & Caméra** : `PointLight` à la bouche + `RectLight` orientée vers le sol sous l'axe du rayon, synchronisées sur la courbe de couleur/intensité ; `CameraShake` déclenché à `1,24 s` (moyen) et `3,52 s` (fort) + interpolation de `SpringArm TargetArmLength` (`×1,25–1,30`) pour le dézoom.
+3. **`NE_09_ImpactFrameEncre` (Couche 9 — Onde de choc encre noire / flash blanc, `3,52–3,68 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 3,52 s` (couronne noire + dôme flash).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,16 s`), `Scale Mesh Size` (`1500 cm → 2400 cm` `[estimé]`), `Dynamic Material Parameters` (`RadialErosion`), `Scale Color`.
+   - **Renderer** : `Mesh Renderer` (`SM_ImpactCorona` + `SM_FlashDome` centrés sur la bouche).
+   - **Matériau** : `M_InkCorona` (`Masked`/`Translucent`, coups de pinceau radiaux noir pur `#0A0000`, `Opacity = 0,95`, érodés par `RadialErosion`) + `M_FlashDome` (`Additive`, `#FFFFFF / #FEF7A7 → #EADFFE`).
+   - **Courbes** : `Scale(t)` `0,80 → 1,35` (`ease-out` très vif) ; `RadialErosion(t)` `0,0 → 1,0` sur `0,16 s` ; `FlashColor` `#FEF7A7` (`3,52 s`) → `#EADFFE` (`3,56 s`) → `0` (`3,68 s`).
 
-4. **Décal de magma calciné & éclair résiduel (Persistance)**
-   - Faire apparaître `5` `Decal Components` (ou plans Niagara `Facing = Custom Z-Up`) alignés le long du rayon dès `4,60 s` (révélés à `4,92 s`).
-   - Matériau `Deferred Decal` : `BaseColor` sombre (`#180E0C`), `Opacity` pilotée par masque de suie × `DynamicParameter` d'érosion (`5,64–6,04 s`), et `Emissive` piloté par un masque de fissures Voronoï multiplié par une courbe de refroidissement (`#FFCC93 → #F05E25 → #9D3E20 → #000000` entre `5,16 s` et `5,84 s`).
-   - À `5,24–5,32 s`, déclencher un `Niagara Ribbon` (`Beam`) unique le long des 5 décals avec `Jitter Position` réactualisé chaque frame (`#FFFFFF` / `#8D9DC8`, durée `0,12 s`).
+4. **`NE_08_TransitionEtoile` (Couche 8 — Sphère dorée, double croissant irisé & croix 4 branches, `2,60–3,48 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 2,60 s` (3 sous-émetteurs : `GoldSphere`, `RainbowCrescents`, `AnamorphicCross`).
+   - **Modules** : `Initialize Particle` (`Lifetime = 0,40 s` sphère/halo ; `0,88 s` croix), `Scale Mesh/Sprite Size` (sphère Ø `520 cm`, halo Ø `970 cm`, croix `1400 × 920 cm` `[estimé]`), `Scale Color`.
+   - **Renderer** : `Mesh Renderer` (`SM_Sphere` Fresnel) + `Sprite Renderer` (`Facing Camera`, croix et halo pré-dispersé RGB).
+   - **Matériau** : `M_GoldFresnel` (`Additive`, `#F6E0B6`), `M_ChromaticHalo` (`Additive`, 3 samples texture décalés R/G/B pour l'arc-en-ciel), `M_CrossStar` (`Additive`, HDR `×6`).
+   - **Courbes** : `CrossScale(t)` : `2,60 s → 0`, `2,84 s → 1,0` (`ease-out`), `3,12 s → 1,0`, `3,40 s → 0,05` (`ease-in` créant le silence visuel `3,40–3,48 s`) ; `CrossColor(t)` : `#F6E0B6` (`2,60–3,04 s`) → `#EEF5FF` (`3,12–3,48 s`).
 
-5. **Particules secondaires de finition (Fumées, débris, étincelles prismatiques, anneau arrière)**
-   - Émetteur de fumée au sol le long de l'axe du faisceau avec `Linear Velocity` orientée vers l'arrière et les côtés + `Drag` élevé (`3–5`), teinte teintée par phase (`#A6B8E2` puis `#9A744F`).
-   - Émetteur d'étincelles prismatiques (`Sprite` losange dont les canaux R, G, B de la texture sont décalés de `2–3 px` pour un effet prisme sans coût post-process) + émetteur de `~12` petits meshes sombres projetés vers l'arrière à `3,60 s`.
-   - À `4,92 s`, lancer `2` rubans/meshes en arc circulaire (`#FFF2D6`, `Additive`) en expansion radiale derrière le personnage (`0,20 s`).
+5. **`NE_05_OrbeChargeBleue` (Couche 5 — Orbe, anneau & filets d'aspiration, `0,00–1,20 s`)**
+   - **Spawn** : `Spawn Burst Instantaneous = 1` à `t = 0,00 s` (`Core`, `Ring`, `OuterSphere`) + `Spawn Rate = 16/s` (`0,00–1,10 s`) pour `InwardStreaks`.
+   - **Modules** : `Initialize Particle` (`Lifetime = 1,20 s` orbe ; `0,45 s` filets), `Shape Location` (sphère rayon `260 cm`), `Vortex Force` (`Strength = 400`) + `Point Attraction Force` vers bouche, `Scale Mesh Size` (cœur Ø `140 cm`, anneau Ø `195 cm`, sphère Ø `515 cm` `[estimé]`).
+   - **Renderer** : `Mesh Renderer` (`SM_Sphere`) + `Sprite Renderer` (`Ring`, `Streaks` `Velocity Aligned`).
+   - **Matériau** : `M_ChargeSphere` (`Translucent`/`Additive`, `Fresnel`, `#AAE0F2` / `#7DB4F3`), `M_ChargeRing` (`Additive`, `#B8F4FD` / `#F7FEFC`).
+   - **Courbes** : `SphereScale(t)` : `0,00 s → 0,15`, `0,20 s → 1,0` (`ease-out`), `1,08 s → 1,0`, `1,20 s → 0,72` (`ease-in` d'amorçage).
+
+6. **`NE_01_MagmaDecal` & `NE_12_EclairResiduel` (Couches 1 & 12 — Tranchée calcinée & éclair final, `4,60–6,04 s`)**
+   - **Spawn** : `NE_01` : `Spawn Burst = 5` à `t = 4,60 s` alignés tous les `480 cm` le long de `+X` (`X = 250..2170 cm`) ; `NE_12` : `Spawn Burst = 1` à `t = 5,24 s`.
+   - **Modules** : `NE_01` : `Initialize Particle` (`Lifetime = 1,44 s`, `Sprite Size = 480 × 480 cm`, rotation Z aléatoire `0–360°`), `Dynamic Material Parameters` (`MagmaHeat`, `SootErosion`) ; `NE_12` : `Beam Emitter Setup` (`Start = 200 cm`, `End = 2580 cm`, `Lifetime = 0,12 s`), `Jitter Position` (`Amplitude = 45 cm`, rafraîchi toutes les `0,04 s`).
+   - **Renderer** : `NE_01` : `Decal Renderer` (UE 5.8 Niagara Decal Renderer) ou `Sprite Renderer` (`Custom Facing Z-Up`) ; `NE_12` : `Ribbon Renderer` (`Width = 30–45 cm`).
+   - **Matériau** : `M_MagmaScorchDecal` (`Deferred Decal`, `BaseColor = #180E0C`, `Emissive` fissures Voronoï `#FFCC93 → #F05E25 → #9D3E20`, `Opacity` masque suie × `SootErosion`) ; `M_ResidualLightning` (`Additive`, `#FFFFFF` / `#8D9DC8`).
+   - **Courbes** : `MagmaHeat(t)` : `1,0` (`5,16 s`) → `0,35` (`5,64 s`) → `0,0` (`5,84 s`, `ease-out`) ; `SootErosion(t)` : `0,0` (`4,92–5,64 s`) → `1,0` (`6,04 s`, `linéaire`).
+
+7. **`NE_06_RefractionOnde` & `NE_03_VoileCosmique` (Couches 6 & 3 — Distorsion & voile étoilé)**
+   - **Spawn** : `NE_06` : `Spawn Burst = 1` à `t = 1,24 s` et `t = 3,52 s` ; `NE_03` : `Spawn Burst = 1` (plan caméra) + `Spawn Burst = 200` (micro-étoiles) à `t = 3,64 s`.
+   - **Modules** : `NE_06` : `Lifetime = 0,16 s`, `Scale Mesh Size` (`200 → 3500 cm` `[estimé]`), `Dynamic Material Parameters` (`RefractAmt`) ; `NE_03` : `Lifetime = 0,32 s`, `Add Velocity` radiale `250 cm/s`.
+   - **Renderer** : `Mesh Renderer` (`SM_DistortionSphere`) + `Sprite Renderer` (voile/étoiles).
+   - **Matériau** : `M_HeatRefraction` (`Translucent`, `Opacity = 0`, `Refraction = Lerp(1,0, 1,05, NormalWave * RefractAmt)`) ; `M_CosmicOverlay` (`Additive`, dégradé `#AFA6CD` / `#BA9A88`).
+   - **Courbes** : `RefractAmt(t)` `1,0 → 0,0` (`ease-out`, `0,16 s`) ; `CosmicOpacity(t)` `0 → 0,70` (`3,64–3,72 s`) → `0` (`3,96 s`).
+
+8. **`NE_04_FumeesSol`, `NE_11_DebrisEtincelles` & `NE_02_Lumieres` (Couches 4, 11 & 2 — Finitions & éclairage)**
+   - **Spawn** : `NE_04` : `Spawn Rate = 30/s` (`1,28–2,60 s` bleu-gris ; `3,68–5,00 s` ocre) ; `NE_11` : `Spawn Burst = 12` (roches noires à `3,60 s`), `Spawn Rate = 40/s` (étincelles prismatiques `3,60–4,80 s`), `Spawn Burst = 2` (anneaux de recul à `4,92 s`) ; `NE_02` : `Spawn Burst = 1` à `t = 0,00 s` (`Lifetime = 5,20 s`).
+   - **Modules** : `NE_04` : `Shape Location` (boîte `2000 × 300 cm`), `Add Velocity` arrière/latérale `900–1400 cm/s`, `Drag = 4,0`, `Scale Sprite Size` (`180 → 750 cm` `[estimé]`) ; `NE_11` : `Drag = 2,5`, `Initial Mesh Orientation` + `Rotation Rate = 270°/s` (roches `20–45 cm`), `Scale Mesh Size` anneau (`290 → 1280 cm`, `0,20 s`) ; `NE_02` : `Light Radius = 1200–2500 cm`.
+   - **Renderer** : `Sprite Renderer` (fumées flipbook & étincelles RGB décalées) + `Mesh Renderer` (roches `#221C20` & anneaux `#FFF2D6`) + `Light Renderer` (`NE_02` synchronisé sur les pics couleur/intensité, complété d'un `CameraShake` à `1,24 s` et `3,52 s` + dézoom `SpringArm ×1,28`).
+   - **Matériau** : `M_GroundSmoke` (`Translucent`, `#A6B8E2` puis `#9A744F`), `M_PrismSpark` (`Additive`, canaux R/G/B décalés), `M_RearArc` (`Additive`, `#DFCDC3` / `#FFF2D6`).
+   - **Courbes** : `SmokeAlpha` cloche (`20 %` montée / `80 %` décroissance) ; `LightIntensity(t)` pics à `1,24 s` (`×1,0`), creux à `3,44 s` (`×0,15`), pic maximal à `3,56 s` (`×2,5`), coupure à `5,16 s`.
 
 ---
 
 ## 8. Critères de réussite
+
+> **Vérification du rendu** : contrôler uniquement les captures PNG générées dans `rendus/` et les paramètres documentés dans `parametres.md` (ne pas ouvrir les fichiers `.uasset`).
 
 1. **Contraste de taille entre les deux faisceaux** : sur une capture en maintien Phase 1 (`1840 ms`) vs Phase 2 (`4160 ms`), le diamètre solide du méga rayon solaire mesure environ **`1,5×` celui du rayon bleu** (`~3,0× H_perso` contre `~1,9× H_perso`) et s'étend jusqu'au bord de l'écran.
 2. **Distorsion lisible sur le sol au lancement** : à `T+0–40 ms` du tir bleu (`1240 ms`), les lignes du sol/grille autour du faisceau sont visiblement ondulées par la réfraction sans assombrir l'image.
