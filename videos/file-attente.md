@@ -10,7 +10,7 @@ Statuts : `à faire` / `en cours` / `analysée` / `bloquée`
 | https://vm.tiktok.com/ZN8X4gHfr/ | 00:23.20-00:28.36 | analysée | vfx/fissure-foudre-cramoisi |
 | https://vm.tiktok.com/ZN8X4gHfr/ | 00:28.40-00:34.16 | analysée | vfx/zone-onde-aquatique |
 | https://vm.tiktok.com/ZN8XVnBgP/ | 00:27.40-00:32.30 | analysée | vfx/frappe-orbitale-cyber |
-| https://vm.tiktok.com/ZN8XVnBgP/ | 00:18.00-00:27.35 | à faire | |
+| https://vm.tiktok.com/ZN8XVnBgP/ | 00:18.00-00:27.35 | en cours | |
 | https://vm.tiktok.com/ZN8XV58oF/ | 00:23.20-00:28.40 | analysée | vfx/eruption-volcanique-cercle |
 | https://vm.tiktok.com/ZN8XV58oF/ | 00:18.00-00:23.15 | à faire | |
-| https://vm.tiktok.com/ZN8XVn2Mj/ | complet | en cours | |
+| https://vm.tiktok.com/ZN8XVn2Mj/ | 00:00.25-00:07.50 | analysée | vfx/entaille-cyclone-cosmo-bleue |
